@@ -1,5 +1,5 @@
 import React from 'react';
-import { Compass, Coins, MessageCircle, User } from 'lucide-react';
+import { Coins, MessageCircle, User, Home } from 'lucide-react';
 import type { Profile } from '../types/database';
 import type { AppTab } from './Navbar';
 
@@ -25,13 +25,13 @@ const ReelsIcon: React.FC = () => (
   </svg>
 );
 
-// The 5 fixed tabs — routes are preserved exactly
+// The fixed tabs — routes are preserved exactly
 const TABS = [
   {
-    id: 'properties' as AppTab,
-    label: 'Search',
-    icon: <Compass size={24} strokeWidth={2} />,
-    iconActive: <Compass size={24} strokeWidth={2.5} />,
+    id: 'home' as AppTab,
+    label: 'Home',
+    icon: <Home size={24} strokeWidth={2} />,
+    iconActive: <Home size={24} strokeWidth={2.5} />,
   },
   {
     id: 'reels' as AppTab,
@@ -86,7 +86,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
       }}
     >
-      <div className="flex items-end justify-around px-2 pt-2">
+      <div className="flex items-end justify-around px-1 pt-2">
         {TABS.map((tab) => {
           // Hide Profile tab if not logged in — tap shows sign-in
           const isActive = activeId === tab.id;
@@ -129,9 +129,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               {/* Label */}
               <span
                 style={{
-                  fontSize: 10,
+                  fontSize: 9.5,
                   fontWeight: isActive ? 700 : 500,
-                  letterSpacing: 0.2,
+                  letterSpacing: 0.1,
                   lineHeight: 1,
                   fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
                   whiteSpace: 'nowrap',

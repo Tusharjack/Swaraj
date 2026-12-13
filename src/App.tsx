@@ -4,9 +4,11 @@ import { PrivacyPolicyPage } from './components/PrivacyPolicyPage';
 import { ReelLandingPage } from './components/ReelLandingPage';
 import { Navbar } from './components/Navbar';
 import { BottomNav } from './components/BottomNav';
+import { HomeHub } from './components/HomeHub';
+import { AppUpdateNotice } from './components/AppUpdateNotice';
 import { PropertyCard } from './components/PropertyCard';
 import { PropertySearchFilter } from './components/PropertySearchFilter';
-import { AdBanner } from './components/AdBanner';
+import { DEFAULT_FILTERS } from './components/PropertySearchFilter';
 import type { FilterState } from './components/PropertySearchFilter';
 import { PropertyDetailModal } from './components/PropertyDetailModal';
 import { EnquiryModal } from './components/EnquiryModal';
@@ -28,7 +30,7 @@ import { TokenPage } from './components/TokenPage';
 import type { Profile, Property, Reel, Enquiry } from './types/database';
 import { api, idsEqual } from './services/api';
 import type { AppTab } from './components/Navbar';
-import { Sparkles, Building2, Heart, Film } from 'lucide-react';
+import { Building2, Heart, Film } from 'lucide-react';
 
 export function App() {
   // ── Public route: /delete-account ──────────────────────────────────────────
@@ -59,7 +61,7 @@ export function App() {
     return <ReelLandingPage reelId={reelPathMatch[1]} />;
   }
 
-  const [currentTab, setCurrentTab] = useState<AppTab>('reels');
+  const [currentTab, setCurrentTab] = useState<AppTab>('home');
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
   const [allProfiles, setAllProfiles] = useState<Profile[]>([]);
   const [properties, setProperties] = useState<Property[]>([]);
@@ -69,15 +71,7 @@ export function App() {
   const [isLoading, setIsLoading] = useState(true);
 
   // Filter State
-  const [filters, setFilters] = useState<FilterState>({
-    searchQuery: '',
-    city: 'all',
-    propertyType: 'all',
-    listingType: 'all',
-    minPrice: 0,
-    maxPrice: 100000000,
-    bedrooms: 'any',
-  });
+  const [filters, setFilters] = useState<FilterState>({ ...DEFAULT_FILTERS });
 
   // Modal States
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
@@ -399,6 +393,14 @@ export function App() {
     }
   };
 
+  const handleUploadReelAction = () => {
+    if (!currentUser) {
+      setIsAuthOpen(true);
+    } else {
+      setIsCreateReelOpen(true);
+    }
+  };
+
   const savedPropertiesList = properties.filter(p => savedPropertyIds.includes(p.id));
 
   return (
@@ -433,73 +435,96 @@ export function App() {
         </div>
       )}
 
-      {/* Hero Welcome Header */}
-      {currentTab === 'properties' && (
-        <section className="bg-white border-b border-slate-100 px-4 sm:px-6 lg:px-8 py-7">
-          <div className="max-w-7xl mx-auto">
-            {/* Tag line */}
-            <div className="flex items-center gap-2 mb-3">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700 text-[11px] font-bold">
-                <Sparkles className="w-3 h-3 text-indigo-500" /> India's Real Estate & Video Platform
-              </div>
-            </div>
-
-            {/* Headline + CTA row */}
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div>
-                <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight leading-snug">
-                  Find Your <span className="text-indigo-600">Dream Home</span><br className="hidden sm:block" /> with Video Reels
-                </h1>
-                <p className="text-xs text-slate-500 mt-1.5 max-w-md">
-                  Apartments, villas & penthouses across India — with immersive video walkthroughs and direct chat.
-                </p>
-              </div>
-              <button
-                onClick={handlePostPropertyAction}
-                className="shrink-0 inline-flex items-center gap-2 px-5 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-2xl shadow-md shadow-indigo-200 transition active:scale-95 cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4 text-amber-300" /> + Post Property
-              </button>
-            </div>
-
-            {/* Quick-stat chips */}
-            <div className="flex flex-wrap items-center gap-2 mt-4">
-              {[
-                { emoji: '🏠', label: 'Buy', action: () => setFilters(f => ({ ...f, listing_type: 'buy' })) },
-                { emoji: '🔑', label: 'Rent', action: () => setFilters(f => ({ ...f, listing_type: 'rent' })) },
-                { emoji: '📐', label: 'Lease', action: () => setFilters(f => ({ ...f, listing_type: 'rent', property_type: 'commercial' })) },
-                { emoji: '🎬', label: 'Video Reels', action: () => handleTabNavigate('reels') },
-                { emoji: '💬', label: 'Direct Chat', action: () => handleTabNavigate('chats') },
-                { emoji: '🏦', label: 'Home Loan', action: () => handleTabNavigate('homeloan') },
-              ].map(c => (
-                <button
-                  key={c.label}
-                  type="button"
-                  onClick={c.action}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 hover:bg-indigo-50 hover:text-indigo-600 border border-slate-200 hover:border-indigo-200 rounded-xl text-[11px] font-bold text-slate-700 transition cursor-pointer active:scale-95 shadow-2xs"
-                >
-                  <span>{c.emoji}</span>
-                  <span>{c.label}</span>
-                </button>
-              ))}
-            </div>
-
-            {/* Admin-created ad banner — full-width, breaks out of section padding */}
-            <div className="-mx-4 sm:-mx-6 lg:-mx-8 mt-5">
-              <div className="px-4 sm:px-6 lg:px-8">
-                <AdBanner />
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
       {/* Main Container */}
-      {currentTab === 'reels' ? (
+      {currentTab === 'home' ? (
+        <main className="flex-1 w-full bg-slate-50">
+          {/* Quick entries — Search Property / Post Property / My Requirement */}
+          <HomeHub
+            currentUser={currentUser}
+            onNavigate={handleTabNavigate}
+            onPostProperty={handlePostPropertyAction}
+            onUploadReel={handleUploadReelAction}
+            onOpenAuth={() => setIsAuthOpen(true)}
+          />
+
+          {/* Property search lives on this same Home screen — one tab only,
+              no duplicate Home / Search entries in the navigation. */}
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-10 space-y-6">
+            <PropertySearchFilter
+              filters={filters}
+              onFilterChange={setFilters}
+              totalResults={properties.length}
+              currentUser={currentUser}
+              onOpenAuth={() => setIsAuthOpen(true)}
+            />
+
+            {isLoading ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                {[1,2,3,4,5,6].map(i => (
+                  <div key={i} className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden animate-pulse">
+                    <div className="h-52 bg-slate-200" />
+                    <div className="p-4 space-y-3">
+                      <div className="h-4 bg-slate-200 rounded-full w-3/4" />
+                      <div className="h-3 bg-slate-100 rounded-full w-1/2" />
+                      <div className="h-3 bg-slate-100 rounded-full w-2/3" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : properties.length === 0 ? (
+              <div className="bg-white rounded-3xl p-12 text-center border border-slate-200 shadow-sm space-y-3">
+                <Building2 className="w-12 h-12 text-slate-300 mx-auto" />
+                <h3 className="font-bold text-lg text-slate-900">No properties available</h3>
+                <p className="text-xs text-slate-500">Sign in to list new properties or connect to Supabase.</p>
+                <button
+                  onClick={() => setIsAuthOpen(true)}
+                  className="px-5 py-2.5 bg-indigo-600 text-white font-bold text-xs rounded-xl shadow-md shadow-indigo-200"
+                >
+                  Sign In / Create Account
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                {properties.map((property) => (
+                  <PropertyCard
+                    key={property.id}
+                    property={property}
+                    isSaved={savedPropertyIds.includes(property.id)}
+                    onToggleSave={handleToggleSaveProperty}
+                    onClick={handleSelectProperty}
+                    onOpenDirectChat={handleOpenDirectChat}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </main>
+      ) : currentTab === 'reels' ? (
         <main className="flex-1 w-full bg-black flex flex-col justify-center items-center relative overflow-hidden">
           {reels.length === 0 ? (
             <div className="bg-slate-900 max-w-md mx-auto rounded-3xl p-10 text-center border border-slate-800 shadow-2xl space-y-4 text-white">
-              <Heart className="w-12 h-12 text-purple-400 mx-auto" />
+              {/* Bunny "hii" animation — greets users while reels load / when empty */}
+              <div className="bunny-pop flex flex-col items-center">
+                <div className="mb-2 px-4 py-2 rounded-2xl rounded-bl-none bg-white text-slate-900 font-black text-base shadow-lg">
+                  hii 👋
+                </div>
+                <div className="bunny-bob">
+                  <svg width="110" height="110" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <ellipse cx="44" cy="30" rx="9" ry="24" fill="#fff" stroke="#E2E8F0" strokeWidth="2" />
+                    <ellipse cx="44" cy="30" rx="4" ry="15" fill="#FBCFE8" />
+                    <ellipse cx="76" cy="30" rx="9" ry="24" fill="#fff" stroke="#E2E8F0" strokeWidth="2" />
+                    <ellipse cx="76" cy="30" rx="4" ry="15" fill="#FBCFE8" />
+                    <circle cx="60" cy="72" r="30" fill="#fff" stroke="#E2E8F0" strokeWidth="2" />
+                    <circle cx="50" cy="68" r="3.5" fill="#0f172a" />
+                    <circle cx="70" cy="68" r="3.5" fill="#0f172a" />
+                    <path d="M60 76 l-4 3 h8 z" fill="#F472B6" />
+                    <path d="M60 79 q-4 4 -8 1 M60 79 q4 4 8 1" stroke="#94A3B8" strokeWidth="2" strokeLinecap="round" fill="none" />
+                    <g className="bunny-wave" style={{ transformOrigin: '90px 88px' }}>
+                      <circle cx="90" cy="88" r="9" fill="#fff" stroke="#E2E8F0" strokeWidth="2" />
+                    </g>
+                  </svg>
+                </div>
+              </div>
               <h3 className="font-bold text-lg">No Video Reels Available</h3>
               <p className="text-xs text-slate-400">Be the first to upload an immersive vertical property tour!</p>
               <button
@@ -513,7 +538,8 @@ export function App() {
               </button>
             </div>
           ) : (
-            <div className="w-full flex items-center justify-center">
+            /* Mobile: edge-to-edge full-screen width. Desktop: centered phone-width column. */
+            <div className="w-full h-full md:max-w-sm md:mx-auto md:shadow-2xl md:overflow-hidden relative">
               <ReelsFeed
                 reels={reels}
                 onOpenProperty={handleSelectProperty}
@@ -543,61 +569,6 @@ export function App() {
         </main>
       ) : (
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          {/* TAB 1: PROPERTIES DISCOVERY & SEARCH */}
-          {currentTab === 'properties' && (
-            <div className="space-y-6">
-              {/* Search & Filters */}
-              <PropertySearchFilter
-                filters={filters}
-                onFilterChange={setFilters}
-                totalResults={properties.length}
-                currentUser={currentUser}
-                onOpenAuth={() => setIsAuthOpen(true)}
-              />
-
-              {/* Property Cards Grid */}
-              {isLoading ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {[1,2,3,4,5,6].map(i => (
-                    <div key={i} className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden animate-pulse">
-                      <div className="h-52 bg-slate-200" />
-                      <div className="p-4 space-y-3">
-                        <div className="h-4 bg-slate-200 rounded-full w-3/4" />
-                        <div className="h-3 bg-slate-100 rounded-full w-1/2" />
-                        <div className="h-3 bg-slate-100 rounded-full w-2/3" />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : properties.length === 0 ? (
-                <div className="bg-white rounded-3xl p-12 text-center border border-slate-200 shadow-sm space-y-3">
-                  <Building2 className="w-12 h-12 text-slate-300 mx-auto" />
-                  <h3 className="font-bold text-lg text-slate-900">No properties available</h3>
-                  <p className="text-xs text-slate-500">Sign in to list new properties or connect to Supabase.</p>
-                  <button
-                    onClick={() => setIsAuthOpen(true)}
-                    className="px-5 py-2.5 bg-indigo-600 text-white font-bold text-xs rounded-xl shadow-md shadow-indigo-200"
-                  >
-                    Sign In / Create Account
-                  </button>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {properties.map((property) => (
-                    <PropertyCard
-                      key={property.id}
-                      property={property}
-                      isSaved={savedPropertyIds.includes(property.id)}
-                      onToggleSave={handleToggleSaveProperty}
-                      onClick={handleSelectProperty}
-                      onOpenDirectChat={handleOpenDirectChat}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
         {/* TAB 3: SAVED PROPERTIES & REELS */}
         {currentTab === 'saved' && (
           <div className="space-y-6">
@@ -633,7 +604,7 @@ export function App() {
                   <h3 className="font-bold text-lg text-slate-900">No saved properties yet</h3>
                   <p className="text-xs text-slate-500">Click the heart icon on any property card to save it here.</p>
                   <button
-                    onClick={() => setCurrentTab('properties')}
+                    onClick={() => setCurrentTab('home')}
                     className="px-5 py-2.5 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-200 cursor-pointer"
                   >
                     Explore Properties
@@ -798,6 +769,9 @@ export function App() {
         />
       )}
 
+      {/* Admin-controlled app update notice (banner or blocking modal) */}
+      <AppUpdateNotice />
+
       {/* MODALS */}
       <PropertyDetailModal
         property={selectedProperty}
@@ -805,6 +779,12 @@ export function App() {
         onClose={() => setSelectedProperty(null)}
         isSaved={selectedProperty ? savedPropertyIds.includes(selectedProperty.id) : false}
         onToggleSave={handleToggleSaveProperty}
+        currentUser={currentUser}
+        onEditProperty={(p) => {
+          setSelectedProperty(null);
+          setEditingProperty(p);
+          setIsCreatePropertyOpen(true);
+        }}
         onOpenEnquiry={(p) => {
           setSelectedProperty(null);
           setEnquiryTarget({ property: p });

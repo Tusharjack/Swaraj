@@ -132,7 +132,7 @@ export const referralService = {
         });
 
         if (!error) {
-          return { success: true, message: data ?? 'Referral applied successfully! 25 bonus tokens credited.' };
+          return { success: true, message: data ?? 'Referral applied successfully! 35 bonus tokens credited to you.' };
         } else if (error.message.includes('already redeemed') || error.message.includes('own referral code') || error.message.includes('not found')) {
           return { success: false, message: error.message };
         }
@@ -172,9 +172,9 @@ export const referralService = {
       return { success: false, message: 'You cannot use your own referral code.' };
     }
 
-    // 4. Reward referrer (+50 coins).
-    //    The referred user already received 25 welcome coins from the
-    //    handle_new_user trigger — we do NOT add a duplicate 25 here.
+    // 4. Reward the person who ENTERED the code (+35 coins) and the referrer
+    //    (+50 coins). The referred user's referral bonus is 35 tokens.
+    await tokenService.adminAdjustTokens(userId, 35, 'earned_referred', `Referral bonus for joining with a referral code`);
     await tokenService.adminAdjustTokens(referrerId, 50, 'earned_referral', `Referral bonus for inviting new user`);
 
     // 5. Update referrals table
@@ -191,7 +191,7 @@ export const referralService = {
     });
     setLocalState(STORAGE_KEYS.REFERRALS, allRefs);
 
-    return { success: true, message: 'Referral applied! 50 coins credited to your friend. You received 25 welcome coins on signup.' };
+    return { success: true, message: 'Referral applied! You received 35 coins and your friend received 50 coins.' };
   },
 
   /** Admin: get all referrals platform-wide */

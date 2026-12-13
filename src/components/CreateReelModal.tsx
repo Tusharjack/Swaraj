@@ -12,6 +12,52 @@ interface CreateReelModalProps {
   onSuccess: (newReel: Reel) => void;
 }
 
+/**
+ * Grab a still frame from a local video file (canvas capture) so a reel always
+ * has a poster image for the feed and for share previews — even when the user
+ * never uploaded a thumbnail. Returns null if the frame can't be captured.
+ */
+function captureVideoPoster(file: File): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    const video = document.createElement('video');
+    const objectUrl = URL.createObjectURL(file);
+    let settled = false;
+    const finish = (blob: Blob | null) => {
+      if (settled) return;
+      settled = true;
+      URL.revokeObjectURL(objectUrl);
+      resolve(blob);
+    };
+
+    video.preload = 'metadata';
+    video.muted = true;
+    video.playsInline = true;
+    video.src = objectUrl;
+
+    video.onloadeddata = () => {
+      // Seek slightly past the first frame for a more representative image.
+      try { video.currentTime = Math.min(0.5, (video.duration || 1) / 2); } catch { /* ignore */ }
+    };
+
+    video.onseeked = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth || 720;
+        canvas.height = video.videoHeight || 1280;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) { finish(null); return; }
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(blob => finish(blob), 'image/jpeg', 0.85);
+      } catch {
+        finish(null);
+      }
+    };
+
+    video.onerror = () => finish(null);
+    setTimeout(() => finish(null), 8000); // safety timeout
+  });
+}
+
 export const CreateReelModal: React.FC<CreateReelModalProps> = ({
   isOpen,
   onClose,
@@ -100,11 +146,30 @@ export const CreateReelModal: React.FC<CreateReelModalProps> = ({
         });
       }
 
+      // If the user didn't pick a thumbnail, auto-generate a poster from the
+      // video's first frame so feed cards & share previews always show a picture.
+      let finalThumb = thumbnailUrl;
+      if (!finalThumb && videoFile) {
+        try {
+          setUploadingThumb(true);
+          const posterBlob = await captureVideoPoster(videoFile);
+          if (posterBlob) {
+            const posterFile = new File([posterBlob], `poster_${Date.now()}.jpg`, { type: 'image/jpeg' });
+            finalThumb = await uploadToCloudinary('thumbs', posterFile);
+            setThumbnailUrl(finalThumb);
+          }
+        } catch (thumbErr) {
+          console.warn('Auto thumbnail generation failed:', thumbErr);
+        } finally {
+          setUploadingThumb(false);
+        }
+      }
+
       const createdReel = await api.createReel({
         title,
         caption,
         video_url: finalVideoUrl,
-        thumbnail_url: thumbnailUrl || undefined,
+        thumbnail_url: finalThumb || undefined,
         property_id: selectedPropertyId || undefined,
       });
 

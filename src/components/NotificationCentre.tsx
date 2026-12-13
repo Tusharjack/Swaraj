@@ -133,7 +133,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ currentUser,
     }
 
     const link = n.link_url || '';
-    let tab = 'properties';
+    let tab = 'home';
     const meta: { enquiryId?: string; propertyId?: string } = {};
 
     if (link.startsWith('/chats') || link.startsWith('/enquiries') || n.type === 'message' || n.type === 'enquiry') {
@@ -143,7 +143,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ currentUser,
     } else if (link.startsWith('/reels') || n.type === 'like' || n.type === 'comment' || n.type === 'follow') {
       tab = 'reels';
     } else if (link.startsWith('/property') || n.type === 'match') {
-      tab = 'properties';
+      tab = 'home';
       const m = link.match(/\/property\/([^\/?]+)/);
       if (m) meta.propertyId = m[1];
     } else if (link.startsWith('/tokens') || link.startsWith('/profile') || n.type === 'account') {

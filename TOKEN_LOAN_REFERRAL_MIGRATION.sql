@@ -251,9 +251,9 @@ BEGIN
     'Referral reward — friend signed up with your code'
   );
 
-  -- Award welcome tokens to referred user (half of referrer reward)
+  -- Award welcome tokens to referred user (+35)
   PERFORM public.credit_tokens(
-    p_referred_id, GREATEST(v_reward / 2, 25), 'earned_referred',
+    p_referred_id, 35, 'earned_referred',
     'Welcome bonus — signed up via referral code ' || p_code
   );
 

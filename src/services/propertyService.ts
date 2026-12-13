@@ -1,7 +1,33 @@
 import { supabase, isSupabaseConfigured, uploadFileToSupabase } from '../lib/supabase';
 import type { Property, PropertyType, ListingType, Profile } from '../types/database';
+import { BUDGET_OPTIONS, matchBhk, type BhkKey } from '../constants/propertyOptions';
 import { STORAGE_KEYS, getLocalState, setLocalState } from './storage';
 import { authService } from './authService';
+
+/** Full set of filters accepted by getProperties (all optional). */
+export interface PropertyQuery {
+  city?: string;
+  propertyType?: PropertyType | 'all';
+  listingType?: ListingType | 'all';
+  minPrice?: number | null;
+  maxPrice?: number | null;
+  minArea?: number | null;
+  maxArea?: number | null;
+  bedrooms?: number | 'any';
+  bhk?: BhkKey[];
+  budget?: string;
+  constructionStatus?: string[];
+  furnishing?: string[];
+  parking?: string[];
+  buildingType?: string[];
+  amenities?: string[];
+  floor?: string[];
+  facing?: string[];
+  possession?: string;
+  searchQuery?: string;
+  ownerId?: string;
+  status?: string;
+}
 
 // ---------------------------------------------------------------------------
 // HELPERS
@@ -32,6 +58,12 @@ function enrichProperty(row: any, profiles: Profile[]): Property {
   return p;
 }
 
+// Plot / land areas are often stored in sq.m or acres, so normalise everything
+// to sq.ft before comparing against the Area / Size range filter.
+const SQFT_PER_UNIT: Record<string, number> = { sqft: 1, sqm: 10.7639, acre: 43560 };
+const areaInSqft = (p: Property): number =>
+  (p.area_sqft || 0) * (SQFT_PER_UNIT[p.area_unit || 'sqft'] ?? 1);
+
 // ---------------------------------------------------------------------------
 // SERVICE
 // ---------------------------------------------------------------------------
@@ -42,17 +74,7 @@ export const propertyService = {
    * source — no localStorage merge. This ensures customers on any device see
    * the same data as the publisher.
    */
-  async getProperties(filters?: {
-    city?: string;
-    propertyType?: PropertyType | 'all';
-    listingType?: ListingType | 'all';
-    minPrice?: number;
-    maxPrice?: number;
-    bedrooms?: number | 'any';
-    searchQuery?: string;
-    ownerId?: string;
-    status?: string;
-  }): Promise<Property[]> {
+  async getProperties(filters?: PropertyQuery): Promise<Property[]> {
     if (!isSupabaseConfigured) {
       throw new Error(
         'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your .env file.'
@@ -128,7 +150,69 @@ export const propertyService = {
       );
     }
 
+    // ── Advanced filters (attribute columns) ────────────────────────────────
+    // Applied client-side because they live on optional / array columns and
+    // the result set is already fetched. All selections are "match any"
+    // except amenities, which requires every selected amenity to be present.
+    list = list.filter((p) => {
+      if (filters?.bhk?.length && !matchBhk(p.bedrooms, filters.bhk)) return false;
+
+      if (filters?.budget && filters.budget !== 'any') {
+        const band = BUDGET_OPTIONS.find((b) => b.key === filters.budget);
+        if (band && (p.price < band.min || p.price > band.max)) return false;
+      }
+
+      // Area / size range — compared in sq.ft so plots (acres / sq.m) are fair
+      if (filters?.minArea && areaInSqft(p) < filters.minArea) return false;
+      if (filters?.maxArea && areaInSqft(p) > filters.maxArea) return false;
+
+      if (filters?.constructionStatus?.length &&
+          !filters.constructionStatus.includes(p.construction_status || '')) return false;
+
+      if (filters?.furnishing?.length &&
+          !filters.furnishing.includes(p.furnishing || '')) return false;
+
+      if (filters?.parking?.length &&
+          !filters.parking.some((k) => (p.parking || []).includes(k as any))) return false;
+
+      if (filters?.buildingType?.length &&
+          !filters.buildingType.some((k) => (p.building_type || []).includes(k as any))) return false;
+
+      if (filters?.amenities?.length) {
+        const own = (p.amenities || []).map((a) => a.toLowerCase());
+        if (!filters.amenities.every((a) => own.includes(a.toLowerCase()))) return false;
+      }
+
+      if (filters?.floor?.length) {
+        const bands = filters.floor.filter((f) => f !== 'exclude_top');
+        if (bands.length && !(p.floor_band && bands.includes(p.floor_band))) return false;
+        // "Exclude Top Floor" — treat the highest band (11th+) as a proxy for top floor
+        if (filters.floor.includes('exclude_top') && p.floor_band === 'higher') return false;
+      }
+
+      if (filters?.facing?.length && !filters.facing.includes(p.facing || '')) return false;
+
+      if (filters?.possession && filters.possession !== 'any' &&
+          p.possession_timeline !== filters.possession) return false;
+
+      return true;
+    });
+
     return list;
+  },
+
+  /** Public count of properties posted by a given owner — visible to everyone. */
+  async getOwnerPropertyCount(ownerId: string): Promise<number> {
+    if (!isSupabaseConfigured || !ownerId) return 0;
+    const { count, error } = await supabase
+      .from('properties')
+      .select('id', { count: 'exact', head: true })
+      .eq('owner_id', ownerId);
+    if (error) {
+      console.error('Failed to count owner properties:', error.message);
+      return 0;
+    }
+    return count ?? 0;
   },
 
   async getPropertyById(id: string): Promise<Property | null> {
@@ -193,6 +277,15 @@ export const propertyService = {
         status: propertyData.status || 'available',
         amenities: propertyData.amenities ?? [],
         featured: propertyData.featured ?? false,
+        // Advanced filter attributes
+        area_unit: propertyData.area_unit || 'sqft',
+        construction_status: propertyData.construction_status ?? null,
+        furnishing: propertyData.furnishing ?? null,
+        parking: propertyData.parking ?? [],
+        building_type: propertyData.building_type ?? [],
+        floor_band: propertyData.floor_band ?? null,
+        facing: propertyData.facing ?? null,
+        possession_timeline: propertyData.possession_timeline ?? null,
         // Store URLs in the images[] column too — this is the fallback
         // that PropertyCard uses if the property_media join returns nothing
         images: imageUrls.length > 0 ? imageUrls : []

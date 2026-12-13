@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Building2, Plus, Film, Mail, Eye, TrendingUp, ShieldCheck, Trash2, MessageCircle, Coins, Star, Landmark, Pencil, Play } from 'lucide-react';
+import { Building2, Plus, Film, Mail, Eye, TrendingUp, ShieldCheck, Trash2, MessageCircle, Coins, Star, Landmark, Pencil, Play, Search, ClipboardList } from 'lucide-react';
 import type { Profile, Property, Enquiry, Reel } from '../types/database';
 import type { AppTab } from './Navbar';
 import { api, idsEqual } from '../services/api';
@@ -32,6 +32,8 @@ export const ProfessionalDashboard: React.FC<ProfessionalDashboardProps> = ({
   const [totalViews, setTotalViews] = useState(0);
   const [unreadCounts, setUnreadCounts] = useState<{ [k: string]: number }>({});
   const [activeTab, setActiveTab] = useState<'leads' | 'properties' | 'reels'>('leads');
+  // Top-level three-section navigation — mirrors the Home hub
+  const [section, setSection] = useState<'search' | 'post' | 'requirement'>('post');
   const [isLoading, setIsLoading] = useState(false);
 
   const loadFullDashboard = async () => {
@@ -146,8 +148,8 @@ export const ProfessionalDashboard: React.FC<ProfessionalDashboardProps> = ({
 
   const handleBoostReel = async (reel: Reel, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (reel.boosted) return;
-    if (!confirm(`Boost "${reel.title}" for 30 platform credit tokens? Boosted reels get higher visibility in the feed for 7 days.`)) {
+    // Re-boosting is allowed — even a previously boosted reel can be boosted again.
+    if (!confirm(`Boost "${reel.title}" for 25 platform credit tokens? Boosted reels get higher visibility in the feed for 7 days.`)) {
       return;
     }
     setBoostingReelId(reel.id);
@@ -156,7 +158,7 @@ export const ProfessionalDashboard: React.FC<ProfessionalDashboardProps> = ({
       setReels(prev => prev.map(r => r.id === reel.id ? { ...r, boosted: true } : r));
       alert('🎉 Reel boosted successfully!');
     } catch (err: any) {
-      alert(err.message || 'Boost failed. Make sure you have at least 30 tokens.');
+      alert(err.message || 'Boost failed. Make sure you have at least 25 tokens.');
     } finally {
       setBoostingReelId(null);
     }
@@ -188,7 +190,7 @@ export const ProfessionalDashboard: React.FC<ProfessionalDashboardProps> = ({
           </div>
         </div>
 
-        {/* Action Buttons */}
+        {/* Action Buttons — primary posting actions now live in the sections below */}
         <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
           {currentUser.role === 'admin' && (
             <button
@@ -204,25 +206,13 @@ export const ProfessionalDashboard: React.FC<ProfessionalDashboardProps> = ({
           >
             <Landmark className="w-4 h-4 text-blue-300" /> Home Loan
           </button>
-          <button
-            onClick={onOpenCreateProperty}
-            className="flex-1 md:flex-none px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-indigo-500/30 flex items-center justify-center gap-1.5 transition cursor-pointer"
-          >
-            <Plus className="w-4 h-4" /> Add Property
-          </button>
-          <button
-            onClick={onOpenCreateReel}
-            className="flex-1 md:flex-none px-4 py-2.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-purple-500/30 flex items-center justify-center gap-1.5 transition cursor-pointer"
-          >
-            <Film className="w-4 h-4" /> Upload Reel
-          </button>
         </div>
       </div>
 
       {/* Analytics Cards Row */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <button
-          onClick={() => setActiveTab('properties')}
+          onClick={() => { setSection('post'); setActiveTab('properties'); }}
           className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-1 text-left hover:border-indigo-400 hover:shadow-md transition cursor-pointer"
         >
           <div className="flex items-center justify-between text-slate-400">
@@ -240,7 +230,7 @@ export const ProfessionalDashboard: React.FC<ProfessionalDashboardProps> = ({
         </button>
 
         <button
-          onClick={() => setActiveTab('leads')}
+          onClick={() => { setSection('requirement'); setActiveTab('leads'); }}
           className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-1 text-left hover:border-purple-400 hover:shadow-md transition cursor-pointer"
         >
           <div className="flex items-center justify-between text-slate-400">
@@ -258,7 +248,7 @@ export const ProfessionalDashboard: React.FC<ProfessionalDashboardProps> = ({
         </button>
 
         <button
-          onClick={() => setActiveTab('properties')}
+          onClick={() => { setSection('post'); setActiveTab('properties'); }}
           className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-1 text-left hover:border-blue-400 hover:shadow-md transition cursor-pointer"
         >
           <div className="flex items-center justify-between text-slate-400">
@@ -274,7 +264,7 @@ export const ProfessionalDashboard: React.FC<ProfessionalDashboardProps> = ({
         </button>
 
         <button
-          onClick={() => setActiveTab('reels')}
+          onClick={() => { setSection('post'); setActiveTab('reels'); }}
           className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-1 text-left hover:border-rose-400 hover:shadow-md transition cursor-pointer"
         >
           <div className="flex items-center justify-between text-slate-400">
@@ -290,45 +280,109 @@ export const ProfessionalDashboard: React.FC<ProfessionalDashboardProps> = ({
         </button>
       </div>
 
-      {/* Main Content Tabs */}
+      {/* Three-section navigation — mirrors the Home screen hub */}
       <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
         <div className="flex border-b border-slate-200 bg-slate-50 text-xs font-bold">
           <button
-            onClick={() => setActiveTab('leads')}
-            className={`flex-1 py-3.5 px-4 text-center border-b-2 transition flex items-center justify-center gap-2 ${
-              activeTab === 'leads'
+            onClick={() => setSection('search')}
+            className={`flex-1 py-3 px-1.5 text-center border-b-2 transition flex flex-col sm:flex-row items-center justify-center gap-1 ${
+              section === 'search'
                 ? 'border-indigo-600 text-indigo-600 bg-white font-extrabold'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Mail className="w-4 h-4" /> Received Leads ({enquiries.length})
+            <Search className="w-4 h-4 shrink-0" /> <span className="leading-tight">Search Property</span>
           </button>
 
           <button
-            onClick={() => setActiveTab('properties')}
-            className={`flex-1 py-3.5 px-4 text-center border-b-2 transition flex items-center justify-center gap-2 ${
-              activeTab === 'properties'
+            onClick={() => setSection('post')}
+            className={`flex-1 py-3 px-1.5 text-center border-b-2 transition flex flex-col sm:flex-row items-center justify-center gap-1 ${
+              section === 'post'
                 ? 'border-indigo-600 text-indigo-600 bg-white font-extrabold'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Building2 className="w-4 h-4" /> Managed Properties ({properties.length})
+            <Plus className="w-4 h-4 shrink-0" /> <span className="leading-tight">Post Property</span>
           </button>
 
           <button
-            onClick={() => setActiveTab('reels')}
-            className={`flex-1 py-3.5 px-4 text-center border-b-2 transition flex items-center justify-center gap-2 ${
-              activeTab === 'reels'
+            onClick={() => { setSection('requirement'); setActiveTab('leads'); }}
+            className={`flex-1 py-3 px-1.5 text-center border-b-2 transition flex flex-col sm:flex-row items-center justify-center gap-1 ${
+              section === 'requirement'
                 ? 'border-indigo-600 text-indigo-600 bg-white font-extrabold'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Film className="w-4 h-4" /> Managed Reels ({reels.length})
+            <ClipboardList className="w-4 h-4 shrink-0" /> <span className="leading-tight">My Requirement</span>
           </button>
         </div>
 
         <div className="p-6">
-          {activeTab === 'leads' && (
+          {/* SECTION: SEARCH PROPERTY — clean menu of existing search routes */}
+          {section === 'search' && (
+            <div className="space-y-3">
+              <p className="text-xs text-slate-500">Discover properties the same way as the Home screen.</p>
+              {[
+                { key: 'browse', label: 'Browse & Search Properties', desc: 'Apartments, villas & penthouses with smart filters', icon: <Building2 className="w-4 h-4 text-indigo-600" />, onClick: () => onTabChange?.('home') },
+                { key: 'saved', label: 'Saved Properties & Reels', desc: 'Your bookmarked homes & video tours', icon: <Star className="w-4 h-4 text-rose-500" />, onClick: () => onTabChange?.('saved') },
+                { key: 'reels', label: 'Watch Video Reels', desc: 'Immersive vertical property walkthroughs', icon: <Film className="w-4 h-4 text-purple-600" />, onClick: () => onTabChange?.('reels') },
+              ].map(o => (
+                <button
+                  key={o.key}
+                  onClick={o.onClick}
+                  className="w-full flex items-center gap-3 px-4 py-3.5 bg-white border border-slate-200/80 rounded-2xl text-left hover:border-indigo-400 hover:bg-slate-50 transition cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">{o.icon}</div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-slate-800">{o.label}</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">{o.desc}</p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* SECTION: POST PROPERTY — posting actions + existing listings & reels management */}
+          {section === 'post' && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  onClick={onOpenCreateProperty}
+                  className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-200 flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" /> Add Property
+                </button>
+                <button
+                  onClick={onOpenCreateReel}
+                  className="px-4 py-2.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-bold shadow-md shadow-purple-200 flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <Film className="w-4 h-4" /> Upload Reel
+                </button>
+              </div>
+
+              <div className="flex items-center bg-slate-100 p-1 rounded-2xl text-xs font-bold w-full sm:w-auto sm:inline-flex">
+                <button
+                  onClick={() => setActiveTab('properties')}
+                  className={`flex-1 sm:flex-none px-4 py-2 rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                    activeTab === 'properties' ? 'bg-white text-indigo-600 shadow-sm font-extrabold' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Building2 className="w-3.5 h-3.5" /> Managed Properties ({properties.length})
+                </button>
+                <button
+                  onClick={() => setActiveTab('reels')}
+                  className={`flex-1 sm:flex-none px-4 py-2 rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                    activeTab === 'reels' ? 'bg-white text-purple-600 shadow-sm font-extrabold' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Film className="w-3.5 h-3.5" /> Managed Reels ({reels.length})
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* SECTION: MY REQUIREMENT — existing received-leads list */}
+          {section === 'requirement' && (
             <div className="space-y-4">
               {isLoading ? (
                 <div className="space-y-3">
@@ -420,7 +474,7 @@ export const ProfessionalDashboard: React.FC<ProfessionalDashboardProps> = ({
             </div>
           )}
 
-          {activeTab === 'properties' && (
+          {section === 'post' && activeTab === 'properties' && (
             <div className="space-y-4">
               {properties.length === 0 ? (
                 <div className="text-center py-8 space-y-3">
@@ -509,7 +563,7 @@ export const ProfessionalDashboard: React.FC<ProfessionalDashboardProps> = ({
             </div>
           )}
 
-          {activeTab === 'reels' && (
+          {section === 'post' && activeTab === 'reels' && (
             <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
               {reels.map((reel) => (
                 <div
@@ -548,20 +602,14 @@ export const ProfessionalDashboard: React.FC<ProfessionalDashboardProps> = ({
 
                   <div className="relative z-10 space-y-1.5">
                     <p className="text-xs font-bold line-clamp-1 drop-shadow">{reel.title}</p>
-                    {reel.boosted ? (
-                      <span className="block w-full text-center px-2 py-1 bg-amber-500/90 text-white text-[10px] font-bold rounded-lg">
-                        Boosted
-                      </span>
-                    ) : (
-                      <button
-                        onClick={(e) => handleBoostReel(reel, e)}
-                        disabled={boostingReelId === reel.id}
-                        className="w-full px-2 py-1 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-[10px] font-bold rounded-lg shadow flex items-center justify-center gap-1 disabled:opacity-50"
-                      >
-                        <Coins className="w-3 h-3" />
-                        {boostingReelId === reel.id ? 'Boosting…' : 'Boost (30)'}
-                      </button>
-                    )}
+                    <button
+                      onClick={(e) => handleBoostReel(reel, e)}
+                      disabled={boostingReelId === reel.id}
+                      className="w-full px-2 py-1 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-[10px] font-bold rounded-lg shadow flex items-center justify-center gap-1 disabled:opacity-50"
+                    >
+                      <Coins className="w-3 h-3" />
+                      {boostingReelId === reel.id ? 'Boosting…' : reel.boosted ? 'Boost again (25)' : 'Boost (25)'}
+                    </button>
                   </div>
                 </div>
               ))}

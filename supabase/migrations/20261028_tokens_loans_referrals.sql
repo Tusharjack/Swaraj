@@ -367,7 +367,7 @@ DECLARE
   v_referral_id   UUID;
   v_ref_status    TEXT;
   v_reward_tokens INTEGER := 50;
-  v_welcome_bonus INTEGER := 25;
+  v_welcome_bonus INTEGER := 35;
 BEGIN
   -- Validate caller
   IF auth.uid() IS NULL OR (auth.uid() != p_referred_id AND NOT public.is_admin(auth.uid())) THEN

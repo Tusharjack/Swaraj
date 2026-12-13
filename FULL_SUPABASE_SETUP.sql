@@ -346,7 +346,7 @@ CREATE TABLE public.platform_settings (
   id                             INTEGER     PRIMARY KEY DEFAULT 1,
   feature_property_cost          INTEGER     NOT NULL DEFAULT 50,
   feature_property_duration_days INTEGER     NOT NULL DEFAULT 7,
-  boost_reel_cost                INTEGER     NOT NULL DEFAULT 30,
+  boost_reel_cost                INTEGER     NOT NULL DEFAULT 25,
   boost_reel_duration_days       INTEGER     NOT NULL DEFAULT 7,
   updated_at                     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT platform_settings_single_row CHECK (id = 1)
@@ -518,7 +518,7 @@ END $$;
 CREATE OR REPLACE FUNCTION public.apply_referral_code(p_code TEXT, p_referred_id UUID)
 RETURNS TEXT LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
-  v_code TEXT; v_referrer UUID; v_ref_id UUID; v_status TEXT; v_reward INTEGER := 50;
+  v_code TEXT; v_referrer UUID; v_ref_id UUID; v_status TEXT; v_reward INTEGER := 50; v_referred_reward INTEGER := 35;
 BEGIN
   IF auth.uid() IS NULL OR (auth.uid() <> p_referred_id AND NOT public.is_admin(auth.uid())) THEN
     RAISE EXCEPTION 'Not authorized to apply referral code for this user.';
@@ -555,6 +555,17 @@ BEGIN
   INSERT INTO public.token_transactions (user_id, amount, type, description, reference_id)
   VALUES (v_referrer, v_reward, 'earned_referral', 'Referral reward for inviting a new user', p_referred_id::TEXT);
 
+  -- Reward the person who ENTERED the code (referred user, +35 coins)
+  INSERT INTO public.token_wallets (user_id, balance, total_earned, total_spent)
+  VALUES (p_referred_id, 25, 25, 0) ON CONFLICT (user_id) DO NOTHING;
+
+  UPDATE public.token_wallets
+  SET balance = balance + v_referred_reward, total_earned = total_earned + v_referred_reward, updated_at = NOW()
+  WHERE user_id = p_referred_id;
+
+  INSERT INTO public.token_transactions (user_id, amount, type, description, reference_id)
+  VALUES (p_referred_id, v_referred_reward, 'earned_referred', 'Referral bonus for joining with a referral code', v_referrer::TEXT);
+
   IF v_ref_id IS NOT NULL AND v_status = 'pending' THEN
     UPDATE public.referrals SET referred_id = p_referred_id, status = 'rewarded', rewarded_at = NOW() WHERE id = v_ref_id;
   ELSE
@@ -567,7 +578,7 @@ BEGIN
           'A user joined using your referral code. +' || v_reward || ' coins credited to your wallet.',
           'system', '/profile');
 
-  RETURN 'Referral applied! 50 coins credited to your friend. You received 25 welcome coins on signup.';
+  RETURN 'Referral applied! You received 35 coins and your friend received 50 coins.';
 END $$;
 
 -- 5.6 gift_coins  (rpc params: p_receiver_email, p_amount)
@@ -716,11 +727,11 @@ BEGIN
   IF v_user IS NULL THEN RAISE EXCEPTION 'You must be signed in to boost a reel.'; END IF;
 
   SELECT boost_reel_cost, boost_reel_duration_days INTO v_cost, v_days FROM public.platform_settings WHERE id = 1;
-  IF v_cost IS NULL THEN v_cost := 30; v_days := 7; END IF;
+  IF v_cost IS NULL THEN v_cost := 25; v_days := 7; END IF;
 
+  -- Anyone can boost any reel — only verify the reel exists
   SELECT user_id INTO v_owner FROM public.reels WHERE id = p_reel_id;
   IF v_owner IS NULL THEN RAISE EXCEPTION 'Reel not found.'; END IF;
-  IF v_owner <> v_user THEN RAISE EXCEPTION 'You can only boost your own reels.'; END IF;
 
   INSERT INTO public.token_wallets (user_id, balance, total_earned, total_spent)
   VALUES (v_user, 25, 25, 0) ON CONFLICT (user_id) DO NOTHING;

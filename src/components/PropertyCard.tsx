@@ -1,6 +1,12 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Heart, MapPin, Bed, Bath, Maximize2, ShieldCheck, Eye, Sparkles, MessageCircle } from 'lucide-react';
 import type { Property } from '../types/database';
+import { formatArea } from '../constants/propertyOptions';
+import { api } from '../services/api';
+
+// Cache public posted-counts per owner so a list of cards doesn't fire
+// duplicate count queries for the same publisher.
+const ownerCountCache = new Map<string, number>();
 
 interface PropertyCardProps {
   property: Property;
@@ -24,6 +30,28 @@ export const formatPrice = (price: number, listingType: string): string => {
 
 export const PropertyCard: React.FC<PropertyCardProps> = ({ property, isSaved, onToggleSave, onClick, onOpenDirectChat }) => {
   const coverImage = property.media?.find(m => m.is_cover)?.url || property.media?.[0]?.url || 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800';
+
+  // Public count of properties posted by this publisher — visible to everyone.
+  const [ownerCount, setOwnerCount] = useState<number | null>(
+    () => (property.owner_id ? ownerCountCache.get(property.owner_id) ?? null : null)
+  );
+
+  useEffect(() => {
+    if (!property.owner_id) return;
+    const cached = ownerCountCache.get(property.owner_id);
+    if (cached !== undefined) {
+      setOwnerCount(cached);
+      return;
+    }
+    let active = true;
+    api.getOwnerPropertyCount(property.owner_id)
+      .then((count) => {
+        ownerCountCache.set(property.owner_id, count);
+        if (active) setOwnerCount(count);
+      })
+      .catch(() => { /* non-fatal */ });
+    return () => { active = false; };
+  }, [property.owner_id]);
 
   return (
     <div 
@@ -120,25 +148,30 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property, isSaved, o
           </div>
           <div className="flex items-center gap-1.5">
             <Maximize2 className="w-3.5 h-3.5 text-indigo-500" />
-            <span>{property.area_sqft} sq.ft</span>
+            <span>{formatArea(property.area_sqft, property.area_unit)}</span>
           </div>
         </div>
 
         {/* Owner & Verified Badge */}
         {property.owner && (
           <div className="mt-3 pt-2.5 flex items-center justify-between text-xs text-slate-500">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <img
                 src={property.owner.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100'}
                 alt={property.owner.full_name}
-                className="w-5 h-5 rounded-full object-cover border"
+                className="w-5 h-5 rounded-full object-cover border shrink-0"
               />
               <span className="font-medium text-slate-700 truncate max-w-[130px]">
                 {property.owner.agency_name || property.owner.full_name}
               </span>
+              {ownerCount !== null && ownerCount > 0 && (
+                <span className="shrink-0 text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded-full border border-indigo-100">
+                  {ownerCount} posted
+                </span>
+              )}
             </div>
             {property.owner.verified && (
-              <span className="flex items-center gap-0.5 text-[11px] font-semibold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full border border-emerald-200">
+              <span className="flex items-center gap-0.5 text-[11px] font-semibold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full border border-emerald-200 shrink-0">
                 <ShieldCheck className="w-3 h-3" /> Verified
               </span>
             )}

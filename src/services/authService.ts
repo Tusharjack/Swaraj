@@ -89,8 +89,9 @@ export const authService = {
         updated_at: new Date().toISOString(),
         email: session.user.email!,
         full_name: um.full_name || um.name || session.user.email!.split('@')[0],
-        role: (um.role as UserRole) || 'customer',
-        professional_type: um.professional_type,
+        // Default all new sign-ins to 'professional' (broker) — not 'customer'
+        role: (um.role as UserRole) || 'professional',
+        professional_type: (um.professional_type as Profile['professional_type']) || 'broker',
         agency_name: um.agency_name,
         phone: um.phone,
         city: um.city || 'Mumbai',
@@ -101,7 +102,7 @@ export const authService = {
         badge:
           um.role === 'professional' && um.professional_type
             ? `${String(um.professional_type).toUpperCase()} PRO`
-            : undefined
+            : 'BROKER PRO'
       };
 
       const { error: insertError } = await supabase.from('profiles').insert(newProfile);
@@ -468,7 +469,37 @@ export const authService = {
   // Supabase Dashboard → Authentication → Providers → Email → "OTP" must be
   // enabled (or "Magic Link" — both use signInWithOtp under the hood).
 
-  async sendEmailOtp(email: string): Promise<{ success: boolean; error?: string }> {    const cleanEmail = (email || '').trim().toLowerCase();
+  // ── Google OAuth ─────────────────────────────────────────────────────────
+  // Opens the Google sign-in popup / redirect.
+  // Supabase Dashboard → Authentication → Providers → Google must be enabled.
+  // For the Android app, also configure OAuth redirect URI in Google Cloud Console.
+  async signInWithGoogle(): Promise<{ success: boolean; error?: string }> {
+    if (!isSupabaseConfigured) {
+      return { success: false, error: 'Supabase is not configured.' };
+    }
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: typeof window !== 'undefined'
+            ? `${window.location.origin}/`
+            : 'https://indoproperty.in/',
+          queryParams: {
+            // Ask for name + profile picture so we can populate the profile
+            access_type: 'offline',
+            prompt: 'select_account',
+          },
+        },
+      });
+      if (error) return { success: false, error: error.message };
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Google sign-in failed. Please try again.' };
+    }
+  },
+
+  async sendEmailOtp(email: string): Promise<{ success: boolean; error?: string }> {
+    const cleanEmail = (email || '').trim().toLowerCase();
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return { success: false, error: 'Please enter a valid email address.' };
     }
@@ -542,18 +573,18 @@ export const authService = {
     try {
       const badge = profileData.role === 'professional' && profileData.professionalType
         ? `${profileData.professionalType.toUpperCase()} PRO`
-        : undefined;
+        : 'BROKER PRO';
 
       const updates: Partial<Profile> = {
         full_name:         profileData.fullName || result.profile.full_name,
-        professional_type: profileData.professionalType as Profile['professional_type'],
+        role:              profileData.role || 'professional',
+        professional_type: (profileData.professionalType || 'broker') as Profile['professional_type'],
         agency_name:       profileData.agencyName,
         phone:             profileData.phone,
         city:              profileData.city || 'Mumbai',
         badge,
         updated_at:        new Date().toISOString(),
       };
-      if (profileData.role) updates.role = profileData.role;
 
       const { data, error } = await supabase
         .from('profiles')

@@ -298,7 +298,7 @@ describe('Platform Settings', () => {
 
     expect(settings.feature_property_cost).toBe(50);
     expect(settings.feature_property_duration_days).toBe(7);
-    expect(settings.boost_reel_cost).toBe(30);
+    expect(settings.boost_reel_cost).toBe(25);
     expect(settings.boost_reel_duration_days).toBe(7);
   });
 
@@ -336,7 +336,7 @@ describe('Referral correction — applyReferralCode', () => {
 
     // Mock the apply_referral_code RPC to succeed
     (supabase as any).rpc = vi.fn().mockResolvedValue({
-      data: 'Referral applied! 50 coins credited to your friend. You received 25 welcome coins on signup.',
+      data: 'Referral applied! You received 35 coins and your friend received 50 coins.',
       error: null,
     });
 
@@ -382,10 +382,10 @@ describe('Referral correction — applyReferralCode', () => {
 
 // ===========================================================================
 // REFERRAL — local fallback (non-Supabase mode)
-// Tests the client-side logic that awards referrer +50 only (no duplicate 25)
+// Tests the client-side logic that awards referrer +50 and referred user +35
 // ===========================================================================
 describe('Referral — local fallback (no Supabase)', () => {
-  it('awards referrer exactly +50 and does NOT add +25 to referred user', async () => {
+  it('awards referrer +50 and adds +35 to the person who entered the code', async () => {
     // This tests the corrected client-side fallback path.
     // We simulate the local-only mode by having the RPC fail and fall through.
     const referrerId = 'referrer-uuid-001';
@@ -440,10 +440,9 @@ describe('Referral — local fallback (no Supabase)', () => {
     const wallets = JSON.parse(localStorage.getItem(STORAGE_KEYS.TOKEN_WALLETS) || '{}');
     expect(wallets[referrerId].balance).toBe(75); // 25 + 50 = 75
 
-    // Verify referred user did NOT get an extra +25 (stays at 25 from trigger)
-    expect(wallets[referredId].balance).toBe(25); // unchanged — no duplicate
+    // Verify the person who entered the code got +35 (25 welcome + 35 = 60)
+    expect(wallets[referredId].balance).toBe(60); // 25 + 35
 
-    // Verify only 1 admin adjust call (for referrer), not 2 (would include referred)
     // The referral record should be marked as rewarded
     const refs = JSON.parse(localStorage.getItem(STORAGE_KEYS.REFERRALS) || '[]');
     const rewarded = refs.find((r: any) => r.status === 'rewarded');

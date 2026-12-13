@@ -268,9 +268,14 @@ export const tokenService = {
       id: 1,
       feature_property_cost: 50,
       feature_property_duration_days: 7,
-      boost_reel_cost: 30,
+      boost_reel_cost: 25,
       boost_reel_duration_days: 7,
       updated_at: new Date().toISOString(),
+      app_update_enabled: false,
+      latest_app_version: '',
+      force_app_update: false,
+      app_update_url: 'https://play.google.com/store/apps/details?id=com.swaraj.realestate',
+      app_update_message: 'A new version of IndoProperty is available with improvements and fixes. Please update to get the best experience.',
     };
 
     if (isSupabaseConfigured) {
@@ -281,7 +286,7 @@ export const tokenService = {
           .eq('id', 1)
           .maybeSingle();
 
-        if (!error && data) return data as PlatformSettings;
+        if (!error && data) return { ...DEFAULTS, ...(data as PlatformSettings) };
       } catch (err) {
         console.warn('[Token] platform_settings query error, using defaults:', err);
       }
@@ -627,8 +632,9 @@ export const tokenService = {
 
   /**
    * Redeem coins to boost a property reel.
-   * Calls the `redeem_coins_for_boost` RPC which validates ownership,
-   * deducts coins atomically, and sets boosted + auto-expiry.
+   * Calls the `redeem_coins_for_boost` RPC which verifies the reel exists
+   * (anyone can boost anyone's reel), deducts coins atomically, and sets
+   * boosted + auto-expiry.
    */
   async redeemForBoost(reelId: string): Promise<{ cost: number; durationDays: number }> {
     let sessionUser: any = null;
@@ -649,7 +655,7 @@ export const tokenService = {
       if (error) throw new Error(error.message);
 
       const result = (data || {}) as { success?: boolean; cost?: number; duration_days?: number };
-      return { cost: result.cost ?? 30, durationDays: result.duration_days ?? 7 };
+      return { cost: result.cost ?? 25, durationDays: result.duration_days ?? 7 };
     }
 
     // ── Local fallback ────────────────────────────────────────────────────

@@ -14,7 +14,7 @@
 --   6.  redeem_coins_for_feature()  — spend coins to feature a property listing
 --   7.  redeem_coins_for_boost()    — spend coins to boost a property reel
 --   8.  expire_featured_boosted()   — auto-expire featured/boosted status
---   9.  apply_referral_code() FIX   — referrer +50, new user gets 25 (trigger only)
+--   9.  apply_referral_code() FIX   — referrer +50, referred user +35
 -- =============================================================================
 
 -- ---------------------------------------------------------------------------
@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS public.platform_settings (
   id                          INTEGER PRIMARY KEY DEFAULT 1,
   feature_property_cost       INTEGER NOT NULL DEFAULT 50,
   feature_property_duration_days  INTEGER NOT NULL DEFAULT 7,
-  boost_reel_cost              INTEGER NOT NULL DEFAULT 30,
+  boost_reel_cost              INTEGER NOT NULL DEFAULT 25,
   boost_reel_duration_days    INTEGER NOT NULL DEFAULT 7,
   updated_at                  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT platform_settings_single_row CHECK (id = 1)
@@ -67,6 +67,13 @@ CREATE TABLE IF NOT EXISTS public.platform_settings (
 INSERT INTO public.platform_settings (id)
 VALUES (1)
 ON CONFLICT (id) DO NOTHING;
+
+-- Bump the legacy 30-coin boost price to the new 25-coin price.
+-- Only touches rows still on the old default, so an admin who deliberately
+-- set a custom price keeps their value.
+UPDATE public.platform_settings
+SET boost_reel_cost = 25, updated_at = NOW()
+WHERE id = 1 AND boost_reel_cost = 30;
 
 -- RLS: anyone can read pricing; only admins can update
 ALTER TABLE public.platform_settings ENABLE ROW LEVEL SECURITY;
@@ -366,8 +373,9 @@ END;
 $$;
 
 -- ---------------------------------------------------------------------------
--- 7. redeem_coins_for_boost() — spend coins to boost a property reel
---    Validates ownership, checks balance, deducts coins, sets boosted + expiry.
+-- 7. redeem_coins_for_boost() — spend coins to boost any property reel
+--    Checks the reel exists, checks balance, deducts coins, sets boosted + expiry.
+--    Anyone can boost anyone's reel (no ownership restriction).
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.redeem_coins_for_boost(
   p_reel_id UUID
@@ -394,19 +402,15 @@ BEGIN
   FROM public.platform_settings WHERE id = 1;
 
   IF v_cost IS NULL THEN
-    v_cost := 30;
+    v_cost := 25;
     v_duration_days := 7;
   END IF;
 
-  -- Verify the reel exists and belongs to the caller
+  -- Verify the reel exists — anyone can boost any reel
   SELECT user_id INTO v_reel_owner FROM public.reels WHERE id = p_reel_id;
 
   IF v_reel_owner IS NULL THEN
     RAISE EXCEPTION 'Reel not found.';
-  END IF;
-
-  IF v_reel_owner != v_user_id THEN
-    RAISE EXCEPTION 'You can only boost your own reels.';
   END IF;
 
   -- Ensure wallet exists & lock
@@ -484,11 +488,9 @@ END;
 $$;
 
 -- ---------------------------------------------------------------------------
--- 9. FIX apply_referral_code() — referral reward correction
+-- 9. FIX apply_referral_code() — referral rewards
 --    Referrer receives exactly 50 coins.
---    New registered user receives exactly 25 welcome coins (from the
---    handle_new_user trigger ONLY — this function no longer adds a duplicate
---    25 to the referred user, which previously gave them 50 total).
+--    The person who ENTERED the code (referred user) receives exactly 35 coins.
 --    Preserves existing wallet balances (only affects future referrals).
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.apply_referral_code(
@@ -506,6 +508,7 @@ DECLARE
   v_referral_id   UUID;
   v_ref_status    TEXT;
   v_reward_tokens INTEGER := 50;
+  v_referred_reward INTEGER := 35;
 BEGIN
   -- Validate caller
   IF auth.uid() IS NULL OR (auth.uid() != p_referred_id AND NOT public.is_admin(auth.uid())) THEN
@@ -551,8 +554,6 @@ BEGIN
   END IF;
 
   -- 4. Reward REFERRER (+50 coins)
-  --    The referred user already received 25 welcome coins from the
-  --    handle_new_user trigger — we do NOT add a duplicate 25 here.
   INSERT INTO public.token_wallets (user_id, balance, total_earned, total_spent)
   VALUES (v_referrer_id, 25, 25, 0)
   ON CONFLICT (user_id) DO NOTHING;
@@ -566,6 +567,21 @@ BEGIN
   INSERT INTO public.token_transactions (user_id, amount, type, description, reference_id)
   VALUES (v_referrer_id, v_reward_tokens, 'earned_referral',
           'Referral reward for inviting a new user', p_referred_id::TEXT);
+
+  -- 4b. Reward the person who ENTERED the code (referred user, +35 coins)
+  INSERT INTO public.token_wallets (user_id, balance, total_earned, total_spent)
+  VALUES (p_referred_id, 25, 25, 0)
+  ON CONFLICT (user_id) DO NOTHING;
+
+  UPDATE public.token_wallets
+  SET balance      = balance + v_referred_reward,
+      total_earned = total_earned + v_referred_reward,
+      updated_at   = NOW()
+  WHERE user_id = p_referred_id;
+
+  INSERT INTO public.token_transactions (user_id, amount, type, description, reference_id)
+  VALUES (p_referred_id, v_referred_reward, 'earned_referred',
+          'Referral bonus for joining with a referral code', v_referrer_id::TEXT);
 
   -- 5. Record referral status as rewarded
   IF v_referral_id IS NOT NULL AND v_ref_status = 'pending' THEN
@@ -592,7 +608,7 @@ BEGIN
     RAISE NOTICE 'Referrer notification skipped: %', SQLERRM;
   END;
 
-  RETURN 'Referral applied! 50 coins credited to your friend. You received 25 welcome coins on signup.';
+  RETURN 'Referral applied! You received 35 coins and your friend received 50 coins.';
 END;
 $$;
 

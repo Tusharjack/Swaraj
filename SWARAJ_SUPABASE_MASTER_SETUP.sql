@@ -84,8 +84,27 @@ CREATE TABLE IF NOT EXISTS public.properties (
   featured         BOOLEAN     NOT NULL DEFAULT FALSE,
   views_count      INTEGER     NOT NULL DEFAULT 0,
   amenities        TEXT[]      NOT NULL DEFAULT '{}',
-  images           TEXT[]      NOT NULL DEFAULT '{}'
+  images           TEXT[]      NOT NULL DEFAULT '{}',
+  -- Advanced search / listing attribute columns (see PROPERTY_FILTERS_MIGRATION.sql)
+  area_unit            TEXT   NOT NULL DEFAULT 'sqft',
+  construction_status  TEXT,
+  furnishing           TEXT,
+  parking              TEXT[] NOT NULL DEFAULT '{}',
+  building_type        TEXT[] NOT NULL DEFAULT '{}',
+  floor_band           TEXT,
+  facing               TEXT,
+  possession_timeline  TEXT
 );
+
+-- Back-fill the new attribute columns on already-existing databases
+ALTER TABLE public.properties ADD COLUMN IF NOT EXISTS area_unit           TEXT   NOT NULL DEFAULT 'sqft';
+ALTER TABLE public.properties ADD COLUMN IF NOT EXISTS construction_status TEXT;
+ALTER TABLE public.properties ADD COLUMN IF NOT EXISTS furnishing          TEXT;
+ALTER TABLE public.properties ADD COLUMN IF NOT EXISTS parking             TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE public.properties ADD COLUMN IF NOT EXISTS building_type       TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE public.properties ADD COLUMN IF NOT EXISTS floor_band          TEXT;
+ALTER TABLE public.properties ADD COLUMN IF NOT EXISTS facing              TEXT;
+ALTER TABLE public.properties ADD COLUMN IF NOT EXISTS possession_timeline TEXT;
 
 -- Fix property_type constraint to match TypeScript types
 ALTER TABLE public.properties DROP CONSTRAINT IF EXISTS properties_property_type_check;
@@ -1035,7 +1054,7 @@ DECLARE
   v_referral_id   UUID;
   v_ref_status    TEXT;
   v_reward_tokens INTEGER := 50;
-  v_welcome_bonus INTEGER := 25;
+  v_welcome_bonus INTEGER := 35;
 BEGIN
   IF auth.uid() IS NULL OR (auth.uid() != p_referred_id AND NOT public.is_admin(auth.uid())) THEN
     RAISE EXCEPTION 'Not authorized to apply referral code for this user.';
@@ -1090,7 +1109,7 @@ BEGIN
   INSERT INTO public.token_transactions (user_id, amount, type, description, reference_id)
   VALUES (v_referrer_id, v_reward_tokens, 'earned_referral', 'Referral reward for inviting a new user', p_referred_id::TEXT);
 
-  -- Referred user bonus (+25)
+  -- Referred user bonus (+35)
   INSERT INTO public.token_wallets (user_id, balance, total_earned, total_spent)
   VALUES (p_referred_id, 25, 25, 0)
   ON CONFLICT (user_id) DO NOTHING;

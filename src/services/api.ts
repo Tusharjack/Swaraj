@@ -33,6 +33,7 @@ export const api = {
   sendPasswordReset: authService.sendPasswordReset.bind(authService),
   updatePassword: authService.updatePassword.bind(authService),
   sendEmailOtp: authService.sendEmailOtp.bind(authService),
+  signInWithGoogle: authService.signInWithGoogle.bind(authService),
   verifyEmailOtp: authService.verifyEmailOtp.bind(authService),
   verifyEmailOtpAndUpdateProfile: authService.verifyEmailOtpAndUpdateProfile.bind(authService),
   sendPhoneOtp: authService.sendPhoneOtp.bind(authService),
@@ -47,6 +48,7 @@ export const api = {
   // Properties
   getProperties: propertyService.getProperties.bind(propertyService),
   getPropertyById: propertyService.getPropertyById.bind(propertyService),
+  getOwnerPropertyCount: propertyService.getOwnerPropertyCount.bind(propertyService),
   createProperty: propertyService.createProperty.bind(propertyService),
   updatePropertyStatus: propertyService.updatePropertyStatus.bind(propertyService),
   updateProperty: propertyService.updateProperty.bind(propertyService),
@@ -87,6 +89,7 @@ export const api = {
   getMessagesForEnquiry: chatService.getMessagesForEnquiry.bind(chatService),
   sendMessage: chatService.sendMessage.bind(chatService),
   sendChatMessage: chatService.sendChatMessage.bind(chatService),
+  deleteMessage: chatService.deleteMessage.bind(chatService),
   markMessagesAsRead: chatService.markMessagesAsRead.bind(chatService),
   getUnreadCountsByEnquiry: chatService.getUnreadCountsByEnquiry.bind(chatService),
 

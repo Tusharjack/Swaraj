@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
-import { Heart, MapPin, Bed, Bath, Maximize2, ShieldCheck, Mail, Share2, Send, CheckCircle2, Flag, MessageCircle, Landmark } from 'lucide-react';
-import type { Property } from '../types/database';
+import React, { useEffect, useState } from 'react';
+import { Heart, MapPin, Bed, Bath, Maximize2, ShieldCheck, Mail, Share2, Send, CheckCircle2, Flag, MessageCircle, Landmark, Pencil } from 'lucide-react';
+import type { Property, Profile } from '../types/database';
 import { formatPrice } from './PropertyCard';
+import { formatArea, CONSTRUCTION_OPTIONS, FURNISHING_OPTIONS, PARKING_OPTIONS, BUILDING_TYPE_OPTIONS, FLOOR_OPTIONS, FACING_OPTIONS, POSSESSION_OPTIONS } from '../constants/propertyOptions';
+import { api } from '../services/api';
 import { ShareModal } from './ShareModal';
 
 interface PropertyDetailModalProps {
@@ -11,6 +13,8 @@ interface PropertyDetailModalProps {
   isSaved: boolean;
   onToggleSave: (id: string) => void;
   onOpenEnquiry: (property: Property) => void;
+  currentUser?: Profile | null;
+  onEditProperty?: (property: Property) => void;
   onOpenDirectChat?: (recipientId: string, property: Property) => void;
   onOpenReport?: (target_type: 'reel' | 'property' | 'user' | 'comment', target_id: string, target_label?: string) => void;
   onOpenHomeLoan?: () => void;
@@ -23,14 +27,33 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   isSaved,
   onToggleSave,
   onOpenEnquiry,
+  currentUser,
+  onEditProperty,
   onOpenDirectChat,
   onOpenReport,
   onOpenHomeLoan,
 }) => {
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [isShareOpen, setIsShareOpen] = useState(false);
+  // Public count of listings posted by this owner — visible to everyone.
+  const [ownerPropertyCount, setOwnerPropertyCount] = useState<number | null>(null);
+
+  const ownerId = property?.owner_id;
+
+  useEffect(() => {
+    setActiveImageIdx(0);
+    setOwnerPropertyCount(null);
+    if (!ownerId) return;
+    let active = true;
+    api.getOwnerPropertyCount(ownerId)
+      .then((count) => { if (active) setOwnerPropertyCount(count); })
+      .catch(() => { if (active) setOwnerPropertyCount(null); });
+    return () => { active = false; };
+  }, [ownerId]);
 
   if (!isOpen || !property) return null;
+
+  const isOwner = Boolean(currentUser && property.owner_id === currentUser.id);
 
   const images = property.media?.map(m => m.url) || ['https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=1200'];
 
@@ -53,6 +76,15 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {isOwner && onEditProperty && (
+              <button
+                onClick={() => onEditProperty(property)}
+                title="Edit this property"
+                className="flex items-center gap-1.5 px-3 py-2 text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-full text-xs font-bold transition"
+              >
+                <Pencil className="w-4 h-4" /> Edit
+              </button>
+            )}
             <button
               onClick={handleShare}
               className="p-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-full transition"
@@ -166,10 +198,38 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
               </div>
               <div>
                 <span className="text-xs text-slate-500 block">Carpet Area</span>
-                <strong className="text-sm text-slate-900">{property.area_sqft} sq.ft</strong>
+                <strong className="text-sm text-slate-900">{formatArea(property.area_sqft, property.area_unit)}</strong>
               </div>
             </div>
           </div>
+
+          {/* Property Attributes (advanced filters) */}
+          {(() => {
+            const labelOf = (opts: { value: string; label: string }[], value?: string) =>
+              opts.find((o) => o.value === value)?.label || value || '';
+            const rows: { label: string; value: string }[] = [];
+            if (property.construction_status) rows.push({ label: 'Transaction', value: labelOf(CONSTRUCTION_OPTIONS, property.construction_status) });
+            if (property.furnishing) rows.push({ label: 'Furnishing', value: labelOf(FURNISHING_OPTIONS, property.furnishing) });
+            if (property.parking?.length) rows.push({ label: 'Parking', value: property.parking.map((p) => labelOf(PARKING_OPTIONS, p)).join(', ') });
+            if (property.building_type?.length) rows.push({ label: 'Building Type', value: property.building_type.map((b) => labelOf(BUILDING_TYPE_OPTIONS, b)).join(', ') });
+            if (property.floor_band) rows.push({ label: 'Floor', value: labelOf(FLOOR_OPTIONS, property.floor_band) });
+            if (property.facing) rows.push({ label: 'Facing', value: labelOf(FACING_OPTIONS, property.facing) });
+            if (property.possession_timeline) rows.push({ label: 'Possession', value: labelOf(POSSESSION_OPTIONS, property.possession_timeline) });
+            if (rows.length === 0) return null;
+            return (
+              <div className="space-y-3">
+                <h3 className="text-lg font-bold text-slate-900">Property Details</h3>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                  {rows.map((r) => (
+                    <div key={r.label} className="p-3 bg-slate-50 rounded-xl border border-slate-100">
+                      <span className="text-[11px] uppercase font-bold text-slate-400 block tracking-wider">{r.label}</span>
+                      <strong className="text-sm text-slate-800">{r.value}</strong>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Description Section */}
           <div className="space-y-2">
@@ -215,6 +275,11 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                   <p className="text-xs text-slate-300">
                     {property.owner.agency_name || `${property.owner.role.toUpperCase()} Professional`}
                   </p>
+                  {ownerPropertyCount !== null && (
+                    <p className="text-xs text-emerald-300 mt-0.5 font-semibold">
+                      {ownerPropertyCount} {ownerPropertyCount === 1 ? 'property' : 'properties'} posted
+                    </p>
+                  )}
                   <p className="text-xs text-indigo-300 mt-0.5">{property.owner.phone || '+91 98765 00000'}</p>
                 </div>
               </div>

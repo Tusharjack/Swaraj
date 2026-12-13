@@ -31,6 +31,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [securityPin, setSecurityPin] = useState('');
   const [referralCode, setReferralCode] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
   const [loading, setLoading] = useState(false);
   const [needsEmailConfirmation, setNeedsEmailConfirmation] = useState(false);
   const [resetSent, setResetSent] = useState(false);
@@ -347,6 +348,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setErrorMsg('Please enter your full name.');
       return;
     }
+    if (mode === 'signup' && phone && phone.replace(/\D/g, '').length !== 10) {
+      setErrorMsg('Please enter a valid 10-digit mobile number.');
+      return;
+    }
 
     setLoading(true);
 
@@ -356,8 +361,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         if (error) {
           setErrorMsg(friendlyAuthError(error));
         } else if (profile) {
-          onAuthSuccess(profile);
-          onClose();
+          setSuccessMsg(`Welcome back, ${profile.full_name?.split(' ')[0] || 'back'}! 🎉`);
+          setTimeout(() => {
+            onAuthSuccess(profile);
+            onClose();
+          }, 1200);
         } else {
           setErrorMsg('Login failed — no profile returned. Please try again.');
         }
@@ -805,6 +813,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </div>
               )}
 
+              {/* ── Login success banner ── */}
+              {successMsg && !errorMsg && (
+                <div className="mb-4 p-3.5 rounded-xl text-sm font-bold border bg-emerald-50 border-emerald-200 text-emerald-800 flex items-center gap-2.5">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
+                  {successMsg}
+                </div>
+              )}
+
               {/* Password-reset email sent banner */}
               {resetSent && (
                 <div className="mb-4 p-3 rounded-xl text-xs font-medium border bg-emerald-50 border-emerald-200 text-emerald-800">
@@ -852,14 +868,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       setEmailOtpIsNew(mode === 'signup');
                       setEmailOtpOpen(true);
                     }}
-                    className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-indigo-200 active:scale-95 transition cursor-pointer"
+                    className="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm flex items-center justify-center gap-2 shadow-md shadow-indigo-200 active:scale-95 transition cursor-pointer"
                   >
                     <span>✉️</span>
-                    {mode === 'signup' ? 'Sign Up with Email OTP — No Password Needed' : 'Sign In with Email OTP — No Password Needed'}
+                    {mode === 'signup' ? 'Sign Up with Email OTP' : 'Sign In with Email OTP'}
                   </button>
                 )}
 
-                {/* ── Divider ── */}
+                {/* ── Divider before password form ── */}
                 {!isAdminMode && (
                   <div className="flex items-center gap-3">
                     <div className="flex-1 h-px bg-slate-200" />
@@ -1022,12 +1038,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         Phone Number
                       </label>
                       <input
-                        type="text"
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={10}
                         value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        placeholder="+91 98765 43210"
+                        onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                        placeholder="10-digit mobile number"
                         className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
+                      <p className="text-[10px] text-slate-400 mt-1">Must be exactly 10 digits</p>
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
@@ -1063,7 +1082,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     />
                     {referralCode && (
                       <p className="text-[10px] text-indigo-700 font-medium mt-1">
-                        🎁 Code recognized! Your friend will earn 50 coins when you sign up. You get 25 welcome coins automatically.
+                        🎁 Code recognized! Your friend will earn 50 coins when you sign up. You get 35 coins automatically.
                       </p>
                     )}
                   </div>

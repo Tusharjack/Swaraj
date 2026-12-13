@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ShieldAlert, Users, Building, Film, AlertTriangle, ShieldCheck, RefreshCw, Trash2, Key, RotateCcw, Mail, Coins, Home, UserPlus, Search, Filter, Landmark, CheckCircle2, Megaphone, Upload, Loader2 } from 'lucide-react';
-import type { Profile, Property, Reel, Report, Enquiry, UserRole, TokenTransaction, TokenWallet, HomeLoanApplication, Referral, Ad } from '../types/database';
+import { ShieldAlert, Users, Building, Film, AlertTriangle, ShieldCheck, RefreshCw, Trash2, Key, RotateCcw, Mail, Coins, Home, UserPlus, Search, Filter, Landmark, CheckCircle2, Megaphone, Upload, Loader2, Download, Save } from 'lucide-react';
+import type { Profile, Property, Reel, Report, Enquiry, UserRole, TokenTransaction, TokenWallet, HomeLoanApplication, Referral, Ad, PlatformSettings } from '../types/database';
 import { api, SEED_PROFILES } from '../services/api';
 import { uploadToCloudinary } from '../lib/cloudinary';
 
 export const AdminPanel: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'users' | 'properties' | 'reels' | 'reports' | 'enquiries' | 'credentials' | 'tokens' | 'loans' | 'referrals' | 'ads'>('enquiries');
+  const [activeTab, setActiveTab] = useState<'users' | 'properties' | 'reels' | 'reports' | 'enquiries' | 'credentials' | 'tokens' | 'loans' | 'referrals' | 'ads' | 'appupdate'>('enquiries');
   const [users, setUsers] = useState<Profile[]>([]);
   const [properties, setProperties] = useState<Property[]>([]);
   const [reels, setReels] = useState<Reel[]>([]);
@@ -27,6 +27,18 @@ export const AdminPanel: React.FC = () => {
   const [adSaving, setAdSaving] = useState(false);
   const [adImageUploading, setAdImageUploading] = useState(false);
   const adFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // App update notice form (admin-controlled prompt shown to users)
+  const [updSettings, setUpdSettings] = useState<PlatformSettings | null>(null);
+  const [updSaving, setUpdSaving] = useState(false);
+  const [updMsg, setUpdMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activeTab !== 'appupdate') return;
+    let alive = true;
+    api.getPlatformSettings().then((s) => { if (alive) setUpdSettings(s); }).catch(() => {});
+    return () => { alive = false; };
+  }, [activeTab]);
 
   // Filter states
   const [loanFilter, setLoanFilter] = useState<'all' | 'submitted' | 'under_review' | 'approved' | 'disbursed' | 'rejected'>('all');
@@ -383,6 +395,9 @@ export const AdminPanel: React.FC = () => {
           </button>
           <button onClick={() => setActiveTab('ads')} className={`flex-1 py-3.5 px-4 text-center border-b-2 transition flex items-center justify-center gap-2 ${activeTab==='ads'?'border-purple-600 text-purple-700 bg-white font-extrabold':'border-transparent text-slate-600 hover:text-slate-900'}`}>
             <Megaphone className="w-4 h-4 text-rose-500" /> Ad Banners ({ads.length})
+          </button>
+          <button onClick={() => setActiveTab('appupdate')} className={`flex-1 py-3.5 px-4 text-center border-b-2 transition flex items-center justify-center gap-2 ${activeTab==='appupdate'?'border-purple-600 text-purple-700 bg-white font-extrabold':'border-transparent text-slate-600 hover:text-slate-900'}`}>
+            <Download className="w-4 h-4 text-purple-500" /> App Update
           </button>
         </div>
 
@@ -1523,6 +1538,140 @@ export const AdminPanel: React.FC = () => {
                         </div>
                       </div>
                     ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ── APP UPDATE NOTICE TAB ── */}
+          {activeTab === 'appupdate' && (
+            <div className="space-y-4 max-w-2xl">
+              <div className="bg-purple-50/70 border border-purple-200/80 rounded-2xl p-4 sm:p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="font-bold text-sm text-purple-950 flex items-center gap-2">
+                    <Download className="w-4 h-4 text-purple-600" /> App Update Notice
+                  </h4>
+                  <span className="text-[10px] font-semibold text-purple-800 bg-purple-100/80 px-2.5 py-0.5 rounded-full">
+                    Shown to app users
+                  </span>
+                </div>
+                <p className="text-[11px] text-purple-900/70 mb-4 leading-relaxed">
+                  Prompt users to download the latest version. Turn the notice on, set the newest
+                  version, and anyone running an older build sees an update banner — or a blocking
+                  prompt if “Force update” is on. Leave the version blank to show it to everyone.
+                </p>
+
+                {!updSettings ? (
+                  <div className="py-6 flex justify-center">
+                    <Loader2 className="w-5 h-5 animate-spin text-purple-600" />
+                  </div>
+                ) : (
+                  <div className="space-y-3.5">
+                    <label className="flex items-center justify-between gap-3 bg-white rounded-xl border border-purple-200 px-3.5 py-3 cursor-pointer">
+                      <span className="text-xs font-bold text-slate-800">Show update notice to users</span>
+                      <input
+                        type="checkbox"
+                        checked={!!updSettings.app_update_enabled}
+                        onChange={(e) => setUpdSettings({ ...updSettings, app_update_enabled: e.target.checked })}
+                        className="w-4 h-4 accent-purple-600 shrink-0"
+                      />
+                    </label>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-600 mb-1">Latest app version</label>
+                        <input
+                          value={updSettings.latest_app_version || ''}
+                          placeholder="e.g. 3.0"
+                          onChange={(e) => setUpdSettings({ ...updSettings, latest_app_version: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium focus:ring-2 focus:ring-purple-500 outline-none"
+                        />
+                        <p className="text-[10px] text-slate-400 mt-1">Users on an older version will be prompted.</p>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-600 mb-1">Download / store link</label>
+                        <input
+                          value={updSettings.app_update_url || ''}
+                          placeholder="https://play.google.com/store/apps/details?id=..."
+                          onChange={(e) => setUpdSettings({ ...updSettings, app_update_url: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium focus:ring-2 focus:ring-purple-500 outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Message to users</label>
+                      <textarea
+                        rows={3}
+                        value={updSettings.app_update_message || ''}
+                        onChange={(e) => setUpdSettings({ ...updSettings, app_update_message: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium focus:ring-2 focus:ring-purple-500 outline-none resize-none"
+                      />
+                    </div>
+
+                    <label className="flex items-center justify-between gap-3 bg-white rounded-xl border border-purple-200 px-3.5 py-3 cursor-pointer">
+                      <span className="text-xs font-bold text-slate-800">
+                        Force update
+                        <span className="block text-[10px] font-normal text-slate-500">
+                          Users can’t dismiss it — they must update to continue.
+                        </span>
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={!!updSettings.force_app_update}
+                        onChange={(e) => setUpdSettings({ ...updSettings, force_app_update: e.target.checked })}
+                        className="w-4 h-4 accent-purple-600 shrink-0"
+                      />
+                    </label>
+
+                    <div className="flex items-center gap-3 flex-wrap">
+                      <button
+                        disabled={updSaving}
+                        onClick={async () => {
+                          setUpdSaving(true);
+                          setUpdMsg(null);
+                          try {
+                            await api.updatePlatformSettings({
+                              app_update_enabled: !!updSettings.app_update_enabled,
+                              latest_app_version: (updSettings.latest_app_version || '').trim(),
+                              force_app_update: !!updSettings.force_app_update,
+                              app_update_url: (updSettings.app_update_url || '').trim(),
+                              app_update_message: updSettings.app_update_message || '',
+                            });
+                            setUpdMsg('✅ Update notice published successfully.');
+                          } catch (e: any) {
+                            setUpdMsg('❌ ' + e.message);
+                          } finally {
+                            setUpdSaving(false);
+                          }
+                        }}
+                        className="px-5 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white text-xs font-bold rounded-xl disabled:opacity-40 shadow-sm transition flex items-center justify-center gap-1.5"
+                      >
+                        {updSaving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                        Publish Update Notice
+                      </button>
+                      {updMsg && <span className="text-xs font-semibold text-slate-700">{updMsg}</span>}
+                    </div>
+
+                    {/* Live preview */}
+                    <div className="pt-1">
+                      <p className="text-[11px] font-bold text-slate-500 mb-1.5 uppercase">Preview</p>
+                      <div className="bg-slate-900 text-white rounded-2xl p-3.5 shadow-lg border border-slate-700 flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-600 to-indigo-600 flex items-center justify-center shrink-0">
+                          <Download className="w-5 h-5 text-white" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-bold leading-tight">
+                            {updSettings.latest_app_version ? `Update available (v${updSettings.latest_app_version})` : 'Update available'}
+                          </p>
+                          <p className="text-[11px] text-slate-300 leading-snug line-clamp-2">
+                            {updSettings.app_update_message || 'A new version is available.'}
+                          </p>
+                        </div>
+                        <span className="shrink-0 px-3.5 py-2 rounded-xl bg-white text-slate-900 font-bold text-xs">Update</span>
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>

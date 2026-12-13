@@ -220,8 +220,8 @@ export const TokenPage: React.FC<TokenPageProps> = ({ currentUser, onOpenAuth })
   };
 
   const handleRedeemBoost = async (reel: Reel) => {
-    if (reel.boosted) return;
-    const cost = platformSettings?.boost_reel_cost ?? 30;
+    // Re-boosting is allowed — even a previously boosted reel can be boosted again.
+    const cost = platformSettings?.boost_reel_cost ?? 25;
     const days = platformSettings?.boost_reel_duration_days ?? 7;
     if (!confirm(`Boost "${reel.title}" for ${cost} coins (${days} days)? This will increase your reel's visibility in the feed.`)) return;
     setRedeemLoading(reel.id);
@@ -529,7 +529,7 @@ export const TokenPage: React.FC<TokenPageProps> = ({ currentUser, onOpenAuth })
           </div>
           <div>
             <h3 className="font-bold text-slate-900 text-sm">Have a Referral Code?</h3>
-            <p className="text-[11px] text-slate-400">Enter a friend's code — they earn 50 coins, you get 25 welcome coins</p>
+            <p className="text-[11px] text-slate-400">Enter a friend's code — they earn 50 coins, you get 35 coins</p>
           </div>
         </div>
 
@@ -944,7 +944,7 @@ export const TokenPage: React.FC<TokenPageProps> = ({ currentUser, onOpenAuth })
                 /* ── Boost Reel tab ── */
                 <>
                   <div className="flex items-center justify-between text-xs text-slate-500">
-                    <span>Cost: <strong className="text-slate-700">{platformSettings?.boost_reel_cost ?? 30} coins</strong> per reel</span>
+                    <span>Cost: <strong className="text-slate-700">{platformSettings?.boost_reel_cost ?? 25} coins</strong> per reel</span>
                     <span>Duration: <strong className="text-slate-700">{platformSettings?.boost_reel_duration_days ?? 7} days</strong></span>
                   </div>
                   {userReels.length === 0 ? (
@@ -972,23 +972,17 @@ export const TokenPage: React.FC<TokenPageProps> = ({ currentUser, onOpenAuth })
                           </div>
                           <p className="text-[11px] text-slate-400">❤️ {reel.likes_count} · 👁 {reel.views_count}</p>
                         </div>
-                        {reel.boosted ? (
-                          <span className="px-3 py-1.5 bg-purple-50 border border-purple-200 text-purple-700 text-[10px] font-bold rounded-lg flex items-center gap-1 shrink-0">
-                            <Rocket className="w-3 h-3 text-purple-500" /> Active
-                          </span>
-                        ) : (
-                          <button
-                            onClick={() => handleRedeemBoost(reel)}
-                            disabled={redeemLoading === reel.id}
-                            className="shrink-0 px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl shadow-sm transition active:scale-95 flex items-center gap-1.5 disabled:opacity-50"
-                          >
-                            {redeemLoading === reel.id ? (
-                              <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                            ) : (
-                              <><Rocket className="w-3.5 h-3.5" /> Boost ({platformSettings?.boost_reel_cost ?? 30})</>
-                            )}
-                          </button>
-                        )}
+                        <button
+                          onClick={() => handleRedeemBoost(reel)}
+                          disabled={redeemLoading === reel.id}
+                          className="shrink-0 px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl shadow-sm transition active:scale-95 flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          {redeemLoading === reel.id ? (
+                            <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                          ) : (
+                            <><Rocket className="w-3.5 h-3.5" /> {reel.boosted ? 'Boost again' : 'Boost'} ({platformSettings?.boost_reel_cost ?? 25})</>
+                          )}
+                        </button>
                       </div>
                     ))
                   )}

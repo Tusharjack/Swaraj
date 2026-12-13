@@ -3,6 +3,7 @@ import { Heart, MessageCircle, Bookmark, Share2, Plus, Check, Play, ShieldCheck,
 import type { Reel, ReelComment, Property, Profile } from '../types/database';
 import { api } from '../services/api';
 import { resolveMediaUrl } from '../services/mediaStore';
+import { cloudinaryVideoPoster } from '../lib/cloudinary';
 import { ShareModal } from './ShareModal';
 
 // ─── Video Player ─────────────────────────────────────────────────────────────
@@ -44,16 +45,20 @@ export const ReelVideoPlayer: React.FC<{
     }
   };
 
+  // Poster: use the stored thumbnail, else derive a still frame from the
+  // Cloudinary video URL so shares/reels never show a blank black card.
+  const posterUrl = reel.thumbnail_url || cloudinaryVideoPoster(reel.video_url || '');
+
   return (
     <video
       ref={onVideoRef}
       src={shouldLoad ? videoSrc : undefined}
-      poster={reel.thumbnail_url}
+      poster={posterUrl || undefined}
       loop
       playsInline
       preload={shouldLoad ? 'auto' : 'none'}
       onClick={handleClick}
-      className="w-full h-full object-cover cursor-pointer select-none"
+      className="w-full h-full object-contain cursor-pointer select-none bg-black"
     />
   );
 }, (prevProps, nextProps) =>
@@ -183,9 +188,9 @@ export const ReelsFeed: React.FC<ReelsFeedProps> = ({
   const handleBoostReel = async (reel: Reel) => {
     if (!currentUser) { if (onOpenAuth) onOpenAuth(); return; }
     if (boostingReelId === reel.id) return;
-    const isBoosted = boostedReelIds.has(reel.id) || reel.boosted;
-    if (isBoosted) return;
-    if (!confirm(`Boost this reel for 30 platform credit tokens? Boosted reels get higher visibility in the feed for 7 days.`)) {
+    // Re-boosting is allowed — a reel can be boosted again even if it was
+    // boosted before, to extend its visibility window.
+    if (!confirm(`Boost this reel for 25 platform credit tokens? Boosted reels get higher visibility in the feed for 7 days.`)) {
       return;
     }
     setBoostingReelId(reel.id);
@@ -195,7 +200,7 @@ export const ReelsFeed: React.FC<ReelsFeedProps> = ({
       alert('🎉 Reel boosted successfully! It will appear higher in the feed.');
       onRefreshReels();
     } catch (err: any) {
-      alert(err.message || 'Boost failed. Make sure you have at least 30 tokens.');
+      alert(err.message || 'Boost failed. Make sure you have at least 25 tokens.');
     } finally {
       setBoostingReelId(null);
     }
@@ -263,30 +268,16 @@ export const ReelsFeed: React.FC<ReelsFeedProps> = ({
         )}
       </div>
 
-      {/* Vertical Snap Scroll — fills full screen height */}
+      {/* Vertical Snap Scroll — full screen on mobile, phone-width centered on desktop */}
       <div className="w-full h-full overflow-y-scroll snap-y snap-mandatory no-scrollbar reels-scroll">
         {reels.length === 0 ? (
-          <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-white bg-slate-950 space-y-4">
-            <div className="p-5 bg-gradient-to-tr from-amber-500 via-rose-500 to-purple-600 rounded-full shadow-2xl shadow-rose-500/40 animate-pulse">
-              <Camera className="w-10 h-10 text-white" />
-            </div>
-            <div className="space-y-1 max-w-xs">
-              <h3 className="text-lg font-black tracking-wide">No Video Reels Available</h3>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                Be the first to upload a property video reel!
-              </p>
-            </div>
-            <div className="flex items-center gap-3 pt-2">
-              <button onClick={onRefreshReels}
-                className="px-4 py-2 bg-white/10 text-white border border-white/20 text-xs font-bold rounded-xl cursor-pointer">
-                Refresh Feed
-              </button>
-              {onOpenCreateReel && (
-                <button onClick={onOpenCreateReel}
-                  className="px-4 py-2 bg-gradient-to-r from-amber-500 via-rose-500 to-purple-600 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer">
-                  <Plus className="w-4 h-4" /> Post Reel
-                </button>
-              )}
+          // Show a full-screen loading pulse instead of "No reels" text —
+          // reels are still loading from the network on first open.
+          <div className="w-full h-full flex flex-col items-center justify-center bg-slate-950">
+            <div className="w-full max-w-xs px-6 space-y-4">
+              <div className="w-full aspect-[9/16] rounded-2xl bg-slate-800 animate-pulse" />
+              <div className="h-4 bg-slate-800 rounded-full w-3/4 animate-pulse" />
+              <div className="h-3 bg-slate-800 rounded-full w-1/2 animate-pulse" />
             </div>
           </div>
         ) : (
@@ -310,19 +301,21 @@ export const ReelsFeed: React.FC<ReelsFeedProps> = ({
                 className="relative w-full snap-start shrink-0 flex items-center justify-center bg-slate-900 overflow-hidden"
                 style={{ height: '100dvh' }}
               >
-                {/* Video */}
-                <ReelVideoPlayer
-                  reel={reel}
-                  shouldLoad={Math.abs(idx - activeReelIdx) <= 1}
-                  onVideoRef={(el) => { videoRefs.current[reel.id] = el; }}
-                  onClick={() => {
-                    const el = videoRefs.current[reel.id];
-                    if (!el) return;
-                    if (el.paused) { el.play().catch(() => {}); setIsPlaying(true); }
-                    else { el.pause(); setIsPlaying(false); }
-                  }}
-                  onDoubleClick={() => handleDoubleTap(reel)}
-                />
+                {/* Video — object-contain keeps full frame visible, no cropping */}
+                <div className="absolute inset-0 h-full w-full overflow-hidden bg-black">
+                  <ReelVideoPlayer
+                    reel={reel}
+                    shouldLoad={Math.abs(idx - activeReelIdx) <= 1}
+                    onVideoRef={(el) => { videoRefs.current[reel.id] = el; }}
+                    onClick={() => {
+                      const el = videoRefs.current[reel.id];
+                      if (!el) return;
+                      if (el.paused) { el.play().catch(() => {}); setIsPlaying(true); }
+                      else { el.pause(); setIsPlaying(false); }
+                    }}
+                    onDoubleClick={() => handleDoubleTap(reel)}
+                  />
+                </div>
 
                 {/* Double-tap heart */}
                 {doubleTapHeart.show && doubleTapHeart.reelId === reel.id && (
@@ -343,10 +336,10 @@ export const ReelsFeed: React.FC<ReelsFeedProps> = ({
                 {/* Bottom gradient */}
                 <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/90 via-black/40 to-transparent pointer-events-none" />
 
-                {/* Right action bar */}
-                <div className="absolute right-3 z-20 flex flex-col items-center gap-4 text-white"
+                {/* Right action bar — compact sizing so icons don't overlay content */}
+                <div className="absolute right-2 z-20 flex flex-col items-center gap-3 text-white"
                   style={{ bottom: 'calc(env(safe-area-inset-bottom) + 4.5rem)' }}>
-                  {/* Creator avatar — tap to see who posted & their other reels */}
+                  {/* Creator avatar */}
                   {reel.creator && (
                     <div className="relative mb-1">
                       <div
@@ -356,7 +349,7 @@ export const ReelsFeed: React.FC<ReelsFeedProps> = ({
                         <img
                           src={reel.creator.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100'}
                           alt={reel.creator.full_name}
-                          className="w-10 h-10 rounded-full object-cover border-2 border-black"
+                          className="w-9 h-9 rounded-full object-cover border-2 border-black"
                         />
                       </div>
                       <button
@@ -370,53 +363,53 @@ export const ReelsFeed: React.FC<ReelsFeedProps> = ({
                   )}
 
                   {/* Like */}
-                  <button onClick={() => handleToggleLike(reel)} className="flex flex-col items-center gap-1 group cursor-pointer">
-                    <div className={`p-2.5 rounded-full backdrop-blur-md transition group-active:scale-125 ${isLiked ? 'text-rose-500' : 'text-white'}`}>
-                      <Heart className={`w-7 h-7 ${isLiked ? 'fill-rose-500 text-rose-500' : ''}`} />
+                  <button onClick={() => handleToggleLike(reel)} className="flex flex-col items-center gap-0.5 group cursor-pointer">
+                    <div className={`p-2 rounded-full backdrop-blur-md transition group-active:scale-125 ${isLiked ? 'text-rose-500' : 'text-white'}`}>
+                      <Heart className={`w-6 h-6 ${isLiked ? 'fill-rose-500 text-rose-500' : ''}`} />
                     </div>
-                    <span className="text-[11px] font-bold drop-shadow">{likesCount}</span>
+                    <span className="text-[10px] font-bold drop-shadow">{likesCount}</span>
                   </button>
 
                   {/* Comment */}
-                  <button onClick={() => handleOpenComments(reel)} className="flex flex-col items-center gap-1 cursor-pointer">
-                    <div className="p-2.5 text-white backdrop-blur-md rounded-full transition group-active:scale-110">
-                      <MessageCircle className="w-7 h-7" />
+                  <button onClick={() => handleOpenComments(reel)} className="flex flex-col items-center gap-0.5 cursor-pointer">
+                    <div className="p-2 text-white backdrop-blur-md rounded-full transition">
+                      <MessageCircle className="w-6 h-6" />
                     </div>
-                    <span className="text-[11px] font-bold drop-shadow">{commentsCount}</span>
+                    <span className="text-[10px] font-bold drop-shadow">{commentsCount}</span>
                   </button>
 
                   {/* Save */}
-                  <button onClick={() => handleToggleSave(reel)} className="flex flex-col items-center gap-1 cursor-pointer">
-                    <div className={`p-2.5 rounded-full backdrop-blur-md transition group-active:scale-110 ${isSaved ? 'text-amber-400' : 'text-white'}`}>
-                      <Bookmark className={`w-7 h-7 ${isSaved ? 'fill-amber-400 text-amber-400' : ''}`} />
+                  <button onClick={() => handleToggleSave(reel)} className="flex flex-col items-center gap-0.5 cursor-pointer">
+                    <div className={`p-2 rounded-full backdrop-blur-md transition ${isSaved ? 'text-amber-400' : 'text-white'}`}>
+                      <Bookmark className={`w-6 h-6 ${isSaved ? 'fill-amber-400 text-amber-400' : ''}`} />
                     </div>
-                    <span className="text-[11px] font-bold drop-shadow">{reel.saves_count}</span>
+                    <span className="text-[10px] font-bold drop-shadow">{reel.saves_count}</span>
                   </button>
 
                   {/* Share */}
-                  <button onClick={() => setShareModalReel(reel)} className="flex flex-col items-center gap-1 cursor-pointer">
-                    <div className="p-2.5 text-white backdrop-blur-md rounded-full transition">
-                      <Share2 className="w-7 h-7" />
+                  <button onClick={() => setShareModalReel(reel)} className="flex flex-col items-center gap-0.5 cursor-pointer">
+                    <div className="p-2 text-white backdrop-blur-md rounded-full transition">
+                      <Share2 className="w-6 h-6" />
                     </div>
-                    <span className="text-[11px] font-bold drop-shadow">{reel.shares_count}</span>
+                    <span className="text-[10px] font-bold drop-shadow">{reel.shares_count}</span>
                   </button>
 
                   {/* Report */}
                   {onOpenReport && (
                     <button onClick={() => onOpenReport('reel', reel.id, reel.title)} className="cursor-pointer">
-                      <div className="p-2 text-white/80 hover:text-white transition">
-                        <MoreVertical className="w-6 h-6" />
+                      <div className="p-1.5 text-white/70 hover:text-white transition">
+                        <MoreVertical className="w-5 h-5" />
                       </div>
                     </button>
                   )}
 
                   {/* Spinning vinyl disc */}
-                  <div className="relative mt-1">
-                    <div className="w-8 h-8 rounded-full bg-slate-900 border-2 border-slate-700 overflow-hidden animate-spin flex items-center justify-center shadow-lg" style={{ animationDuration: '3s' }}>
+                  <div className="relative mt-0.5">
+                    <div className="w-7 h-7 rounded-full bg-slate-900 border-2 border-slate-700 overflow-hidden animate-spin flex items-center justify-center shadow-lg" style={{ animationDuration: '3s' }}>
                       <img
                         src={reel.creator?.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=60'}
                         alt="track"
-                        className="w-4 h-4 rounded-full object-cover"
+                        className="w-3.5 h-3.5 rounded-full object-cover"
                       />
                     </div>
                   </div>
@@ -437,13 +430,8 @@ export const ReelsFeed: React.FC<ReelsFeedProps> = ({
                         @{reel.creator.agency_name || reel.creator.full_name}
                       </span>
                       {reel.creator.verified && (
-                        <span className="flex items-center gap-0.5 text-[10px] font-bold uppercase bg-emerald-500 text-white px-1.5 rounded-full">
-                          <ShieldCheck className="w-3 h-3" /> Verified
-                        </span>
+                        <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
                       )}
-                      <span className="text-[10px] font-bold text-white bg-white/20 backdrop-blur-sm px-2 py-0.5 rounded-full">
-                        Posted by · View
-                      </span>
                     </button>
                   )}
 
@@ -457,10 +445,30 @@ export const ReelsFeed: React.FC<ReelsFeedProps> = ({
                     <span className="truncate">Original Audio · @{reel.creator?.full_name || 'IndoProperty'}</span>
                   </div>
 
-                  <div className="flex items-center gap-2 pt-1">
+                  {/* Posted date/time */}
+                  <div className="text-[10px] text-slate-400 font-medium">
+                    🕐 {(() => {
+                      const d = new Date(reel.created_at);
+                      const now = new Date();
+                      const diffMs = now.getTime() - d.getTime();
+                      const diffMins = Math.floor(diffMs / 60000);
+                      const diffHrs = Math.floor(diffMins / 60);
+                      const diffDays = Math.floor(diffHrs / 24);
+                      if (diffMins < 1) return 'Just now';
+                      if (diffMins < 60) return `${diffMins}m ago`;
+                      if (diffHrs < 24) return `${diffHrs}h ago`;
+                      if (diffDays < 7) return `${diffDays}d ago`;
+                      return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+                    })()}
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1 mb-2">
                     {onOpenDirectChat && (
                       <button
-                        onClick={() => onOpenDirectChat(reel.user_id || reel.creator?.id || '', reel.property, reel)}
+                        onClick={() => {
+                          if (!currentUser) { if (onOpenAuth) onOpenAuth(); return; }
+                          onOpenDirectChat(reel.user_id || reel.creator?.id || '', reel.property, reel);
+                        }}
                         className="flex-1 py-2.5 bg-purple-600 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <MessageCircle className="w-3.5 h-3.5" /> Direct Chat
@@ -472,19 +480,15 @@ export const ReelsFeed: React.FC<ReelsFeedProps> = ({
                       return (
                         <button
                           onClick={() => handleBoostReel(reel)}
-                          disabled={isBoosted || isBoosting}
-                          className={`flex-1 py-2.5 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition ${
-                            isBoosted
-                              ? 'bg-amber-100 text-amber-700 border border-amber-300'
-                              : 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-lg shadow-amber-500/30 hover:opacity-95'
-                          } disabled:cursor-not-allowed`}
+                          disabled={isBoosting}
+                          className="flex-1 py-2.5 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-lg shadow-amber-500/30 hover:opacity-95 disabled:cursor-not-allowed"
                         >
-                          {isBoosted ? (
-                            <><Star className="w-3.5 h-3.5 fill-amber-500" /> Boosted</>
-                          ) : isBoosting ? (
+                          {isBoosting ? (
                             <><Coins className="w-3.5 h-3.5 animate-pulse" /> Boosting…</>
+                          ) : isBoosted ? (
+                            <><Star className="w-3.5 h-3.5 fill-white" /> Boost again (25)</>
                           ) : (
-                            <><Coins className="w-3.5 h-3.5" /> Boost (30)</>
+                            <><Coins className="w-3.5 h-3.5" /> Boost (25)</>
                           )}
                         </button>
                       );
@@ -555,17 +559,7 @@ export const ReelsFeed: React.FC<ReelsFeedProps> = ({
                           </svg>
                           Download on Google Play
                         </a>
-                        <a
-                          href="https://apps.apple.com/app/indoproperty"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center justify-center gap-2.5 w-full py-4 rounded-2xl bg-white/10 border border-white/20 text-white font-bold text-sm backdrop-blur-sm active:scale-95 transition"
-                        >
-                          <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/>
-                          </svg>
-                          Available on App Store
-                        </a>
+                        {/* App Store button removed — iOS app not yet available */}
                       </div>
 
                       <p className="text-[10px] text-slate-500">
@@ -592,8 +586,10 @@ export const ReelsFeed: React.FC<ReelsFeedProps> = ({
 
       {/* Comments drawer */}
       {commentDrawerReel && (
-        <div className="absolute inset-0 z-40 bg-black/60 backdrop-blur-sm flex flex-col justify-end animate-in slide-in-from-bottom duration-300">
-          <div className="bg-white rounded-t-3xl p-5 max-h-[70%] flex flex-col text-slate-900">
+        <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex flex-col justify-end animate-in slide-in-from-bottom duration-300"
+          onClick={() => setCommentDrawerReel(null)}>
+          <div className="bg-white rounded-t-3xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] max-h-[80%] flex flex-col text-slate-900"
+            onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <h4 className="font-bold text-sm flex items-center gap-2">
                 <MessageSquare className="w-4 h-4 text-indigo-600" /> Comments ({commentsList.length})
@@ -667,9 +663,6 @@ export const ReelsFeed: React.FC<ReelsFeedProps> = ({
                 {creatorSheetReel.creator?.agency_name && (
                   <p className="text-[11px] text-slate-500 truncate">{creatorSheetReel.creator.agency_name}</p>
                 )}
-                <p className="text-[10px] text-slate-400 font-mono mt-0.5 break-all">
-                  ID: {creatorSheetReel.user_id || creatorSheetReel.creator?.id || '—'}
-                </p>
               </div>
               <button
                 onClick={() => handleToggleFollow(creatorSheetReel.user_id)}
@@ -723,10 +716,13 @@ export const ReelsFeed: React.FC<ReelsFeedProps> = ({
         text={shareModalReel?.caption || shareModalReel?.title}
         url="https://indoproperty.in"
         reelId={shareModalReel?.id}
-        imageUrl={shareModalReel?.thumbnail_url}
+        imageUrl={shareModalReel?.thumbnail_url || cloudinaryVideoPoster(shareModalReel?.video_url || '') || undefined}
         creatorName={shareModalReel?.creator?.agency_name || shareModalReel?.creator?.full_name}
         creatorAvatar={shareModalReel?.creator?.avatar_url}
       />
     </div>
   );
 };
+
+
+

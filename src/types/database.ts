@@ -35,6 +35,31 @@ export type ListingType = 'buy' | 'sell' | 'rent' | 'lease';
 // Must match DB CHECK: ('active','available','pending','sold','archived')
 export type PropertyStatus = 'active' | 'available' | 'pending' | 'sold' | 'archived';
 
+// Plot / land area unit. Stored in properties.area_unit; area_sqft holds the
+// numeric value expressed in this unit.
+export type AreaUnit = 'sqft' | 'sqm' | 'acre';
+
+// Transaction / construction status (properties.construction_status)
+export type ConstructionStatus = 'new_booking' | 'ready_to_move' | 'resale';
+
+// Furnishing status (properties.furnishing)
+export type FurnishingStatus = 'unfurnished' | 'semi_furnished' | 'fully_furnished';
+
+// Parking types (properties.parking[])
+export type ParkingType = 'covered' | 'open' | 'two_wheeler';
+
+// Society / building type (properties.building_type[])
+export type BuildingType = 'gated' | 'standalone' | 'lift_only';
+
+// Floor band (properties.floor_band)
+export type FloorBand = 'ground_lower' | 'middle' | 'higher';
+
+// Facing / Vastu (properties.facing)
+export type FacingDirection = 'east' | 'west' | 'north' | 'south';
+
+// Possession / purchase timeline (properties.possession_timeline)
+export type PossessionTimeline = 'immediate' | '1_month' | '3_months' | '6_months';
+
 export interface Property {
   id: string;
   created_at: string;
@@ -56,6 +81,15 @@ export interface Property {
   views_count: number;
   amenities: string[];
   images?: string[]; // Supabase column; media[] is the joined property_media rows
+  // ── Advanced listing attributes (advanced search filters) ──
+  area_unit?: AreaUnit;
+  construction_status?: ConstructionStatus;
+  furnishing?: FurnishingStatus;
+  parking?: ParkingType[];
+  building_type?: BuildingType[];
+  floor_band?: FloorBand;
+  facing?: FacingDirection;
+  possession_timeline?: PossessionTimeline;
   owner?: Profile;
   media?: PropertyMedia[];
 }
@@ -205,6 +239,18 @@ export interface PlatformSettings {
   boost_reel_cost: number;
   boost_reel_duration_days: number;
   updated_at: string;
+
+  // ── App Update Notice (admin-controlled "please update the app" prompt) ──
+  /** Master switch — when true the update notice is shown to users. */
+  app_update_enabled?: boolean;
+  /** Latest published app version, e.g. "3.0". */
+  latest_app_version?: string;
+  /** When true users below latest_app_version must update (blocking). */
+  force_app_update?: boolean;
+  /** Store / download link shown on the "Update Now" button. */
+  app_update_url?: string;
+  /** Custom message shown to users. */
+  app_update_message?: string;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

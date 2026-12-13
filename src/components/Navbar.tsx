@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Building2, Film, Shield, LogIn, Sparkles, MessageCircle, Coins, Gift, Landmark, ChevronDown, Heart } from 'lucide-react';
+import { Film, Shield, LogIn, Sparkles, MessageCircle, Coins, Gift, Landmark, ChevronDown, Heart, Home } from 'lucide-react';
 import type { Profile } from '../types/database';
 import { api } from '../services/api';
 import { NotificationBell } from './NotificationCentre';
 
-export type AppTab = 'properties' | 'reels' | 'chats' | 'saved' | 'professional' | 'admin' | 'tokens' | 'homeloan' | 'referral';
+export type AppTab = 'home' | 'reels' | 'chats' | 'saved' | 'professional' | 'admin' | 'tokens' | 'homeloan' | 'referral';
 
 interface NavbarProps {
   currentTab: AppTab;
@@ -63,7 +63,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, onTabChange, current
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
 
         {/* Logo */}
-        <div onClick={() => onTabChange('properties')} className="flex items-center gap-2.5 cursor-pointer group shrink-0">
+        <div onClick={() => onTabChange('home')} className="flex items-center gap-2.5 cursor-pointer group shrink-0">
           <img src="/logo.png" alt="IndoProperty" className="h-9 sm:h-10 w-auto object-contain rounded-lg group-hover:scale-105 transition" />
           <div className="hidden sm:block">
             <span className="font-extrabold text-slate-900 tracking-tight text-lg leading-none block">IndoProperty</span>
@@ -73,7 +73,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, onTabChange, current
 
         {/* Desktop Nav — only 4 primary items + More dropdown */}
         <nav className="hidden lg:flex items-center gap-1 bg-slate-100/80 p-1.5 rounded-2xl text-xs font-bold text-slate-700">
-          {navBtn('properties', 'Properties', <Building2 className="w-4 h-4" />)}
+          {navBtn('home', 'Home', <Home className="w-4 h-4" />)}
 
           <button
             onClick={() => onTabChange('reels')}

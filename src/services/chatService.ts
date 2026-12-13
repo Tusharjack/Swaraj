@@ -156,6 +156,29 @@ export const chatService = {
     return this.sendMessage({ enquiry_id: enquiryId, receiver_id: receiverId, message: messageText });
   },
 
+  /**
+   * Unsend (delete) a chat message. Only the sender may delete their own
+   * message — enforced by the chat_messages RLS delete policy.
+   */
+  async deleteMessage(messageId: string): Promise<void> {
+    if (!isSupabaseConfigured) {
+      throw new Error('Supabase is not configured.');
+    }
+
+    const { error } = await supabase
+      .from('chat_messages')
+      .delete()
+      .eq('id', messageId);
+
+    if (error) {
+      console.error('SUPABASE ERROR deleteMessage:', {
+        code: error.code,
+        message: error.message
+      });
+      throw new Error(`Failed to unsend message: ${error.message}`);
+    }
+  },
+
   async markMessagesAsRead(enquiryId: string, userId?: string): Promise<void> {
     if (!isSupabaseConfigured) return;
 

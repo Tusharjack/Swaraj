@@ -1,7 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, X, Building, Upload, Edit3, AlertCircle } from 'lucide-react';
 import { api } from '../services/api';
-import type { Profile, Property, PropertyType, ListingType } from '../types/database';
+import type {
+  Profile, Property, PropertyType, ListingType,
+  AreaUnit, ConstructionStatus, FurnishingStatus, ParkingType, BuildingType, FloorBand, FacingDirection, PossessionTimeline,
+} from '../types/database';
+import {
+  AREA_UNIT_OPTIONS, CONSTRUCTION_OPTIONS, FURNISHING_OPTIONS, PARKING_OPTIONS,
+  BUILDING_TYPE_OPTIONS, AMENITY_OPTIONS, FLOOR_OPTIONS, FACING_OPTIONS, POSSESSION_OPTIONS,
+} from '../constants/propertyOptions';
+
+/** Small tap-to-select chip used across the attribute pickers. */
+const Chip: React.FC<{ active: boolean; onClick: () => void; children: React.ReactNode }> = ({ active, onClick, children }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border transition ${
+      active ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-white text-slate-600 border-slate-300 hover:border-indigo-400'
+    }`}
+  >
+    {children}
+  </button>
+);
 
 interface CreatePropertyModalProps {
   isOpen: boolean;
@@ -28,11 +48,21 @@ export const CreatePropertyModal: React.FC<CreatePropertyModalProps> = ({
   const [bedrooms, setBedrooms] = useState<number>(3);
   const [bathrooms, setBathrooms] = useState<number>(3);
   const [areaSqft, setAreaSqft] = useState<number | ''>('');
+  const [areaUnit, setAreaUnit] = useState<AreaUnit>('sqft');
   const [location, setLocation] = useState('');
   const [city, setCity] = useState('Mumbai');
   const [amenitiesInput, setAmenitiesInput] = useState('Swimming Pool, Gym, 24/7 Security, Power Backup, Parking');
   const [imageUrl, setImageUrl] = useState('');
   const [mediaList, setMediaList] = useState<string[]>([]);
+
+  // Advanced filter attributes
+  const [constructionStatus, setConstructionStatus] = useState<ConstructionStatus | ''>('');
+  const [furnishing, setFurnishing] = useState<FurnishingStatus | ''>('');
+  const [parking, setParking] = useState<ParkingType[]>([]);
+  const [buildingType, setBuildingType] = useState<BuildingType[]>([]);
+  const [floorBand, setFloorBand] = useState<FloorBand | ''>('');
+  const [facing, setFacing] = useState<FacingDirection | ''>('');
+  const [possession, setPossession] = useState<PossessionTimeline | ''>('');
 
   // Plot / land listings have no bedrooms or bathrooms — think like an Indian constructor
   const LAND_TYPES: PropertyType[] = ['plot', 'land'];
@@ -53,9 +83,17 @@ export const CreatePropertyModal: React.FC<CreatePropertyModalProps> = ({
       setBedrooms(editingProperty.bedrooms ?? 0);
       setBathrooms(editingProperty.bathrooms ?? 0);
       setAreaSqft(editingProperty.area_sqft ?? '');
+      setAreaUnit(editingProperty.area_unit || 'sqft');
       setLocation(editingProperty.location || '');
       setCity(editingProperty.city || 'Mumbai');
       setAmenitiesInput((editingProperty.amenities || []).join(', '));
+      setConstructionStatus(editingProperty.construction_status || '');
+      setFurnishing(editingProperty.furnishing || '');
+      setParking(editingProperty.parking || []);
+      setBuildingType(editingProperty.building_type || []);
+      setFloorBand(editingProperty.floor_band || '');
+      setFacing(editingProperty.facing || '');
+      setPossession(editingProperty.possession_timeline || '');
       const existingMedia = editingProperty.media?.map(m => m.url) || editingProperty.images || [];
       setMediaList(existingMedia);
     } else {
@@ -68,9 +106,17 @@ export const CreatePropertyModal: React.FC<CreatePropertyModalProps> = ({
       setBedrooms(3);
       setBathrooms(3);
       setAreaSqft('');
+      setAreaUnit('sqft');
       setLocation('');
       setCity('Mumbai');
       setAmenitiesInput('Swimming Pool, Gym, 24/7 Security, Power Backup, Parking');
+      setConstructionStatus('');
+      setFurnishing('');
+      setParking([]);
+      setBuildingType([]);
+      setFloorBand('');
+      setFacing('');
+      setPossession('');
       setMediaList([]);
     }
     setErrorMsg(null);
@@ -112,6 +158,19 @@ export const CreatePropertyModal: React.FC<CreatePropertyModalProps> = ({
     setMediaList(mediaList.filter((_, i) => i !== idx));
   };
 
+  const toggleIn = <T,>(list: T[], setList: (v: T[]) => void, value: T) => {
+    setList(list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
+  };
+
+  // Toggle a standard amenity in/out of the comma-separated amenities field.
+  const toggleAmenity = (label: string) => {
+    const current = amenitiesInput.split(',').map((a) => a.trim()).filter(Boolean);
+    const next = current.includes(label)
+      ? current.filter((a) => a !== label)
+      : [...current, label];
+    setAmenitiesInput(next.join(', '));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -122,7 +181,15 @@ export const CreatePropertyModal: React.FC<CreatePropertyModalProps> = ({
 
     setLoading(true);
     try {
-      const amenities = amenitiesInput.split(',').map(a => a.trim()).filter(Boolean);
+      // A plot / land listing has no furnishing, amenities, parking, society
+      // or floor — never save those, even if a value was picked earlier.
+      const amenities = isLand
+        ? []
+        : amenitiesInput.split(',').map(a => a.trim()).filter(Boolean);
+      const finalFurnishing = isLand ? undefined : (furnishing || undefined);
+      const finalParking = isLand ? [] : parking;
+      const finalBuildingType = isLand ? [] : buildingType;
+      const finalFloorBand = isLand ? undefined : (floorBand || undefined);
       const finalMedia = mediaList.length > 0
         ? mediaList
         : ['https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=1200'];
@@ -140,9 +207,17 @@ export const CreatePropertyModal: React.FC<CreatePropertyModalProps> = ({
           bedrooms: finalBedrooms,
           bathrooms: finalBathrooms,
           area_sqft: Number(areaSqft),
+          area_unit: areaUnit,
           location,
           city,
           amenities,
+          construction_status: constructionStatus || undefined,
+          furnishing: finalFurnishing,
+          parking: finalParking,
+          building_type: finalBuildingType,
+          floor_band: finalFloorBand,
+          facing: facing || undefined,
+          possession_timeline: possession || undefined,
           images: finalMedia,
         });
       } else {
@@ -156,12 +231,20 @@ export const CreatePropertyModal: React.FC<CreatePropertyModalProps> = ({
             bedrooms: finalBedrooms,
             bathrooms: finalBathrooms,
             area_sqft: Number(areaSqft),
+            area_unit: areaUnit,
             location,
             city,
             status: 'available',
             owner_id: currentUser.id,
             featured: true,
-            amenities
+            amenities,
+            construction_status: constructionStatus || undefined,
+            furnishing: furnishing || undefined,
+            parking,
+            building_type: buildingType,
+            floor_band: floorBand || undefined,
+            facing: facing || undefined,
+            possession_timeline: possession || undefined,
           },
           finalMedia
         );
@@ -256,10 +339,18 @@ export const CreatePropertyModal: React.FC<CreatePropertyModalProps> = ({
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500 font-mono" />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Area (Sq.Ft)</label>
-              <input type="number" required value={areaSqft} onChange={(e) => setAreaSqft(Number(e.target.value))}
-                placeholder="4200"
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500 font-mono" />
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Area</label>
+              <div className="flex gap-1.5">
+                <input type="number" required value={areaSqft} onChange={(e) => setAreaSqft(Number(e.target.value))}
+                  placeholder="4200"
+                  className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500 font-mono" />
+                <select value={areaUnit} onChange={(e) => setAreaUnit(e.target.value as AreaUnit)}
+                  className="px-2 py-2 rounded-xl border border-slate-300 text-xs font-medium focus:ring-2 focus:ring-indigo-500 bg-white">
+                  {AREA_UNIT_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
 
@@ -304,11 +395,120 @@ export const CreatePropertyModal: React.FC<CreatePropertyModalProps> = ({
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500 resize-none" />
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Amenities (comma separated)</label>
-            <input type="text" value={amenitiesInput} onChange={(e) => setAmenitiesInput(e.target.value)}
-              placeholder="Swimming Pool, Gym, Smart Automation"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500" />
+          {!isLand && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Amenities (tap to select)</label>
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {AMENITY_OPTIONS.map((a) => (
+                  <Chip
+                    key={a}
+                    active={amenitiesInput.split(',').map((s) => s.trim()).includes(a)}
+                    onClick={() => toggleAmenity(a)}
+                  >
+                    {a}
+                  </Chip>
+                ))}
+              </div>
+              <input type="text" value={amenitiesInput} onChange={(e) => setAmenitiesInput(e.target.value)}
+                placeholder="Or type extra amenities, comma separated"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          )}
+
+          {/* Advanced attributes (mirror the search filters). Plot / land only
+              needs the transaction status, facing and possession details. */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Transaction Status</label>
+              <div className="flex flex-wrap gap-1.5">
+                {CONSTRUCTION_OPTIONS.map((o) => (
+                  <Chip key={o.value} active={constructionStatus === o.value}
+                    onClick={() => setConstructionStatus(constructionStatus === o.value ? '' : o.value)}>
+                    {o.label}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+
+            {!isLand && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Furnishing</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {FURNISHING_OPTIONS.map((o) => (
+                    <Chip key={o.value} active={furnishing === o.value}
+                      onClick={() => setFurnishing(furnishing === o.value ? '' : o.value)}>
+                      {o.label}
+                    </Chip>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {!isLand && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Parking</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {PARKING_OPTIONS.map((o) => (
+                    <Chip key={o.value} active={parking.includes(o.value)}
+                      onClick={() => toggleIn(parking, setParking, o.value)}>
+                      {o.label}
+                    </Chip>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {!isLand && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Society / Building Type</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {BUILDING_TYPE_OPTIONS.map((o) => (
+                    <Chip key={o.value} active={buildingType.includes(o.value)}
+                      onClick={() => toggleIn(buildingType, setBuildingType, o.value)}>
+                      {o.label}
+                    </Chip>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {!isLand && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Floor Preference</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {FLOOR_OPTIONS.filter((o) => o.value !== 'exclude_top').map((o) => (
+                    <Chip key={o.value} active={floorBand === o.value}
+                      onClick={() => setFloorBand(floorBand === o.value ? '' : (o.value as FloorBand))}>
+                      {o.label}
+                    </Chip>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Facing / Vastu</label>
+              <div className="flex flex-wrap gap-1.5">
+                {FACING_OPTIONS.map((o) => (
+                  <Chip key={o.value} active={facing === o.value}
+                    onClick={() => setFacing(facing === o.value ? '' : o.value)}>
+                    {o.label}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Possession Timeline</label>
+              <div className="flex flex-wrap gap-1.5">
+                {POSSESSION_OPTIONS.map((o) => (
+                  <Chip key={o.value} active={possession === o.value}
+                    onClick={() => setPossession(possession === o.value ? '' : o.value)}>
+                    {o.label}
+                  </Chip>
+                ))}
+              </div>
+            </div>
           </div>
 
           {/* Media Upload */}

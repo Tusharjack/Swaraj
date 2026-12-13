@@ -11,11 +11,11 @@ import {
   Phone,
   Video,
   Info,
-  Heart,
   Smile,
   Mic,
   ChevronLeft,
-  Sparkles
+  Sparkles,
+  Trash2
 } from 'lucide-react';
 import type { Profile, Enquiry, ChatMessage, Property } from '../types/database';
 import { api, idsEqual } from '../services/api';
@@ -59,13 +59,12 @@ export const ChatInbox: React.FC<ChatInboxProps> = ({
   const [attachmentUploading, setAttachmentUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadEta, setUploadEta] = useState<number | null>(null);
-  const [reactions, setReactions] = useState<Record<string, string>>({});
-  const [animatedHeartMsgId, setAnimatedHeartMsgId] = useState<string | null>(null);
 
   const uploadStartRef = useRef<number>(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true);
+  const longPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Notify parent component when conversation is selected or deselected
   useEffect(() => {
@@ -192,24 +191,32 @@ export const ChatInbox: React.FC<ChatInboxProps> = ({
     }
   };
 
-  // Instagram Heart action: tap heart to send instant ❤️
-  const handleSendHeart = () => {
-    handleSendMessage('❤️');
+  // Unsend / delete a message you sent
+  const handleDeleteMessage = async (messageId: string) => {
+    if (messageId.startsWith('tmp-')) {
+      setMessages(prev => prev.filter(m => m.id !== messageId));
+      return;
+    }
+    const prev = messages;
+    setMessages(m => m.filter(x => x.id !== messageId)); // optimistic removal
+    try {
+      await api.deleteMessage(messageId);
+    } catch (err: any) {
+      setMessages(prev); // restore on failure
+      alert(`Failed to unsend: ${err?.message || 'Unknown error'}`);
+    }
   };
 
-  // Double tap or click heart to react to a message (Instagram style)
-  const handleToggleReaction = (messageId: string) => {
-    setReactions(prev => {
-      const current = prev[messageId];
-      if (current === '❤️') {
-        const next = { ...prev };
-        delete next[messageId];
-        return next;
-      }
-      return { ...prev, [messageId]: '❤️' };
-    });
-    setAnimatedHeartMsgId(messageId);
-    setTimeout(() => setAnimatedHeartMsgId(null), 900);
+  // Long-press (mobile) or hover (desktop) → unsend a message you sent
+  const startLongPress = (messageId: string) => {
+    clearLongPress();
+    longPressRef.current = setTimeout(() => handleDeleteMessage(messageId), 550);
+  };
+  const clearLongPress = () => {
+    if (longPressRef.current) {
+      clearTimeout(longPressRef.current);
+      longPressRef.current = null;
+    }
   };
 
   const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -698,13 +705,9 @@ export const ChatInbox: React.FC<ChatInboxProps> = ({
                       !idsEqual(nextMsg.sender_id, m.sender_id) ||
                       Math.abs(new Date(nextMsg.created_at).getTime() - new Date(m.created_at).getTime()) > 300000;
 
-                    const reaction = reactions[m.id];
-                    const isHeartAnimating = animatedHeartMsgId === m.id;
-
                     return (
                       <div
                         key={m.id}
-                        onDoubleClick={() => handleToggleReaction(m.id)}
                         className={`group flex items-end gap-2 relative ${mine ? 'justify-end' : 'justify-start'} ${
                           isLastInGroup ? 'mb-2.5' : 'mb-0.5'
                         }`}
@@ -725,8 +728,14 @@ export const ChatInbox: React.FC<ChatInboxProps> = ({
                         )}
 
                         {/* Speech Bubble */}
-                        <div className="relative max-w-[78%] sm:max-w-[70%]">
+                        <div
+                          className="relative max-w-[78%] sm:max-w-[70%]"
+                          onTouchStart={mine ? () => startLongPress(m.id) : undefined}
+                          onTouchEnd={mine ? clearLongPress : undefined}
+                          onTouchMove={mine ? clearLongPress : undefined}
+                        >
                           <div
+                            onContextMenu={mine ? e => e.preventDefault() : undefined}
                             className={`
                               overflow-hidden transition-all shadow-xs select-text
                               ${
@@ -779,39 +788,20 @@ export const ChatInbox: React.FC<ChatInboxProps> = ({
                             </div>
                           </div>
 
-                          {/* Heart reaction badge attached to bubble (Instagram style) */}
-                          {reaction && (
-                            <div
-                              onClick={() => handleToggleReaction(m.id)}
+                          {/* Unsend / delete — hover on desktop, long-press on mobile (own messages only) */}
+                          {mine && (
+                            <button
+                              onClick={() => handleDeleteMessage(m.id)}
                               className={`
-                                absolute -bottom-2 ${mine ? 'left-2' : 'right-2'}
-                                bg-white border border-slate-200/80 rounded-full px-1.5 py-0.5
-                                shadow-sm flex items-center justify-center text-[12px] cursor-pointer hover:scale-110 transition
+                                hidden md:flex group-hover:flex absolute -top-3 ${mine ? '-left-7' : '-right-7'}
+                                w-6 h-6 rounded-full bg-white border border-slate-200 shadow-xs
+                                items-center justify-center text-slate-400 hover:text-rose-500 hover:border-rose-200 hover:scale-110 transition cursor-pointer
                               `}
+                              title="Unsend message"
                             >
-                              <span>{reaction}</span>
-                            </div>
+                              <Trash2 className="w-3 h-3" />
+                            </button>
                           )}
-
-                          {/* Animated floating heart on double-tap */}
-                          {isHeartAnimating && (
-                            <div className="absolute inset-0 flex items-center justify-center pointer-events-none animate-in zoom-in-50 fade-out duration-700">
-                              <Heart className="w-12 h-12 text-rose-500 fill-rose-500 drop-shadow-lg animate-ping" />
-                            </div>
-                          )}
-
-                          {/* Hover action bar to react (desktop) */}
-                          <button
-                            onClick={() => handleToggleReaction(m.id)}
-                            className={`
-                              hidden group-hover:flex absolute -top-3 ${mine ? '-left-6' : '-right-6'}
-                              w-6 h-6 rounded-full bg-white border border-slate-200 shadow-xs
-                              items-center justify-center text-slate-400 hover:text-rose-500 hover:scale-110 transition cursor-pointer
-                            `}
-                            title="React with heart"
-                          >
-                            <Heart className="w-3 h-3" />
-                          </button>
                         </div>
                       </div>
                     );
@@ -963,7 +953,7 @@ export const ChatInbox: React.FC<ChatInboxProps> = ({
                       </button>
                     </div>
 
-                    {/* Dynamic Action: Heart/Mic when empty, Send button when text is entered! */}
+                    {/* Dynamic Action: Voice when empty, Send button when text is entered! */}
                     {inputText.trim() || attachmentPreview ? (
                       <button
                         type="submit"
@@ -989,16 +979,6 @@ export const ChatInbox: React.FC<ChatInboxProps> = ({
                           title="Record voice note"
                         >
                           <Mic className="w-4.5 h-4.5" />
-                        </button>
-
-                        {/* Instagram Heart Button: 1-tap instant heart! */}
-                        <button
-                          type="button"
-                          onClick={handleSendHeart}
-                          className="w-9 h-9 flex items-center justify-center rounded-full text-rose-500 hover:scale-115 active:scale-90 transition cursor-pointer"
-                          title="Send Heart ❤️"
-                        >
-                          <Heart className="w-5 h-5 fill-rose-500" />
                         </button>
                       </div>
                     )}

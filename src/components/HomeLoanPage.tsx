@@ -55,6 +55,11 @@ export const HomeLoanPage: React.FC<HomeLoanPageProps> = ({ currentUser }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Validate 10-digit phone
+    if (form.phone.replace(/\D/g, '').length !== 10) {
+      setError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -150,7 +155,7 @@ export const HomeLoanPage: React.FC<HomeLoanPageProps> = ({ currentUser }) => {
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div><label className={labelClass}>Full Name *</label><input required className={inputClass} placeholder="Your name" value={form.full_name} onChange={e => set('full_name', e.target.value)} /></div>
-                <div><label className={labelClass}><Phone className="inline w-3 h-3 mr-1" />Contact Number *</label><input required type="tel" className={inputClass} placeholder="e.g. 9876543210" value={form.phone} onChange={e => set('phone', e.target.value)} /></div>
+                <div><label className={labelClass}><Phone className="inline w-3 h-3 mr-1" />Contact Number *</label><input required type="tel" inputMode="numeric" maxLength={10} pattern="[0-9]{10}" className={inputClass} placeholder="10-digit mobile number" value={form.phone} onChange={e => set('phone', e.target.value.replace(/\D/g, '').slice(0, 10))} /></div>
                 <div><label className={labelClass}><MapPin className="inline w-3 h-3 mr-1" />Place *</label><input required className={inputClass} placeholder="City / locality" value={form.city} onChange={e => set('city', e.target.value)} /></div>
                 <div><label className={labelClass}><IndianRupee className="inline w-3 h-3 mr-1" />Loan Amount (₹) *</label><input required type="number" min="100000" className={inputClass} placeholder="e.g. 5000000" value={form.loan_amount} onChange={e => set('loan_amount', e.target.value)} /></div>
               </div>

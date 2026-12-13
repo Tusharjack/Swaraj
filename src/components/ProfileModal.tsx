@@ -34,6 +34,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   // ── Account actions (Sign Out + Delete Account) ──────────────────────────
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
@@ -103,20 +104,25 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setSaveError('');
     try {
       const updated = await api.updateProfile(currentUser.id, {
         full_name: fullName,
-        phone,
+        phone: phone.trim(),
         city,
         agency_name: agencyName,
         bio,
         avatar_url: avatarUrl,
       });
       onProfileUpdated(updated);
+      // Update local state from the returned profile to ensure phone persists
+      setPhone(updated.phone || '');
+      setFullName(updated.full_name || '');
+      setCity(updated.city || '');
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 2500);
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      setSaveError(err?.message || 'Failed to save profile. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -142,6 +148,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             {savedSuccess && (
               <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl font-bold flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" /> Profile updated successfully!
+              </div>
+            )}
+            {saveError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl font-medium flex items-center gap-2">
+                <span className="shrink-0">⚠️</span> {saveError}
               </div>
             )}
 
@@ -255,10 +266,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 <div className="relative">
                   <Phone className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
-                    type="text"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+91 98765 43210"
+                    onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    placeholder="10-digit mobile number"
                     className="w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>

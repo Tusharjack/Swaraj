@@ -2,13 +2,16 @@
  * ReelLandingPage — /reel/:id
  *
  * Shown to users who tap a shared reel link WITHOUT the app installed.
- * When the app IS installed, Android App Links intercepts the URL before
- * this page loads and opens the app directly.
+ * When the app IS installed AND the link is opened in Chrome/system browser,
+ * Android App Links intercepts the URL before this page loads and opens
+ * the app directly.
  *
- * This page is also the HTML that bots (WhatsApp, Telegram, iMessage) scrape
- * for the link preview — the OG meta tags are injected server-side by the
- * Netlify Edge Function (netlify/edge-functions/reel-og.ts) so bots see the
- * right thumbnail and title without needing to execute JavaScript.
+ * In-app browsers (WhatsApp, Telegram, Instagram, etc.) block App Links.
+ * This page detects that case and shows a "Open in Chrome" banner so the
+ * user can trigger the App Link properly.
+ *
+ * This page is also the HTML that bots scrape for link previews — OG meta
+ * tags are injected server-side by the Netlify Edge Function.
  */
 
 import React, { useState, useEffect } from 'react';
@@ -18,16 +21,54 @@ import type { Reel } from '../types/database';
 const PLAY_STORE =
   'https://play.google.com/store/apps/details?id=com.swaraj.realestate&pcampaignid=reel_share';
 const APP_PACKAGE = 'com.swaraj.realestate';
+const REEL_URL    = (id: string) => `https://indoproperty.in/reel/${id}`;
+
+// ── Detect which in-app browser (IAB) is being used ───────────────────────────
+// WhatsApp, Telegram, Instagram, Facebook all embed a WebView that blocks
+// Android App Links. We detect these and show a "open in Chrome" prompt.
+function detectInAppBrowser(): { isIAB: boolean; appName: string } {
+  const ua = navigator.userAgent;
+  if (/FBAN|FBAV|FB_IAB/i.test(ua))        return { isIAB: true,  appName: 'Facebook'  };
+  if (/Instagram/i.test(ua))               return { isIAB: true,  appName: 'Instagram' };
+  if (/WhatsApp/i.test(ua))                return { isIAB: true,  appName: 'WhatsApp'  };
+  if (/Telegram/i.test(ua))                return { isIAB: true,  appName: 'Telegram'  };
+  if (/Snapchat/i.test(ua))                return { isIAB: true,  appName: 'Snapchat'  };
+  if (/Twitter|TFN/i.test(ua))             return { isIAB: true,  appName: 'X (Twitter)'};
+  if (/LinkedInApp/i.test(ua))             return { isIAB: true,  appName: 'LinkedIn'  };
+  // Generic WebView detection as final catch
+  if (/wv\)|\.0\.0\.0/i.test(ua) && /Android/i.test(ua)) return { isIAB: true, appName: 'this app' };
+  return { isIAB: false, appName: '' };
+}
+
+// ── Build the intent:// URL that opens the app on Android ─────────────────────
+// Works in Chrome. In IABs like WhatsApp, Chrome intent:// is blocked —
+// we fall back to showing the "open in Chrome" instruction banner instead.
+function buildIntentUrl(reelId: string): string {
+  return (
+    `intent://reel/${reelId}#Intent;` +
+    `scheme=https;` +
+    `package=${APP_PACKAGE};` +
+    `S.browser_fallback_url=${encodeURIComponent(PLAY_STORE)};` +
+    `end`
+  );
+}
 
 interface ReelLandingPageProps {
   reelId: string;
 }
 
 export const ReelLandingPage: React.FC<ReelLandingPageProps> = ({ reelId }) => {
-  const [reel, setReel]       = useState<Reel | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
+  const [reel, setReel]             = useState<Reel | null>(null);
+  const [loading, setLoading]       = useState(true);
+  const [notFound, setNotFound]     = useState(false);
   const [openAttempted, setOpenAttempted] = useState(false);
+  const [copied, setCopied]         = useState(false);
+
+  const isAndroid   = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
+  const isIos       = typeof navigator !== 'undefined' && /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const { isIAB, appName } = typeof navigator !== 'undefined'
+    ? detectInAppBrowser()
+    : { isIAB: false, appName: '' };
 
   // ── Load reel data ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -38,37 +79,42 @@ export const ReelLandingPage: React.FC<ReelLandingPageProps> = ({ reelId }) => {
       .finally(() => setLoading(false));
   }, [reelId]);
 
-  // ── Auto-attempt open on Android (best-effort) ─────────────────────────
-  // On Android, we try the intent:// URL immediately on load.
-  // If the app is installed it opens silently. If not, nothing happens.
+  // ── Auto-attempt open on Android Chrome (not in IABs) ─────────────────
+  // intent:// URL behaviour in Chrome:
+  //   • App installed  → opens the app directly at this reel ✅
+  //   • App NOT installed → S.browser_fallback_url kicks in → Play Store ✅
+  // In WhatsApp/Telegram WebViews intent:// is blocked, so we skip it there
+  // and show the banner with direct Play Store + "Open in Chrome" buttons.
   useEffect(() => {
-    const isAndroid = /android/i.test(navigator.userAgent);
-    if (!isAndroid || openAttempted) return;
+    if (!isAndroid || isIAB || openAttempted) return;
     setOpenAttempted(true);
-    const intent =
-      `intent://reel/${reelId}#Intent;` +
-      `scheme=https;` +
-      `package=${APP_PACKAGE};` +
-      `S.browser_fallback_url=${encodeURIComponent(PLAY_STORE)};` +
-      `end`;
-    // Small delay so the page has rendered before we try to redirect
-    const t = setTimeout(() => { window.location.href = intent; }, 600);
-    return () => clearTimeout(t);
-  }, [reelId, openAttempted]);
+    // No delay needed — redirect immediately so the user never even sees
+    // this page. If the app is installed it opens the app; if not, Play Store.
+    window.location.href = buildIntentUrl(reelId);
+  }, [reelId, openAttempted, isAndroid, isIAB]);
+
+  // ── Copy the reel URL to clipboard (for IAB "open in Chrome" flow) ─────
+  const handleCopyLink = async () => {
+    try { await navigator.clipboard.writeText(REEL_URL(reelId)); }
+    catch {
+      const ta = document.createElement('textarea');
+      ta.value = REEL_URL(reelId);
+      document.body.appendChild(ta); ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 3000);
+  };
 
   // ── Manual open in app button ──────────────────────────────────────────
   const handleOpenInApp = () => {
-    const isAndroid = /android/i.test(navigator.userAgent);
-    const isIos     = /iphone|ipad|ipod/i.test(navigator.userAgent);
-
     if (isAndroid) {
-      window.location.href =
-        `intent://reel/${reelId}#Intent;` +
-        `scheme=https;package=${APP_PACKAGE};` +
-        `S.browser_fallback_url=${encodeURIComponent(PLAY_STORE)};end`;
+      // In Chrome → intent fires immediately.
+      // In IAB → intent is blocked; user should use the banner above.
+      window.location.href = buildIntentUrl(reelId);
     } else if (isIos) {
-      // Try universal link first; fall back to App Store after 2 s
-      window.location.href = `https://indoproperty.in/reel/${reelId}`;
+      window.location.href = REEL_URL(reelId);
       setTimeout(() => {
         if (!document.hidden) window.location.href = 'https://apps.apple.com/app/indoproperty';
       }, 2000);
@@ -110,13 +156,49 @@ export const ReelLandingPage: React.FC<ReelLandingPageProps> = ({ reelId }) => {
     );
   }
 
-  const creator  = reel!.creator;
-  const isAndroid = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
-  const isIos     = typeof navigator !== 'undefined' && /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const isMobile  = isAndroid || isIos;
+  const creator = reel!.creator;
+  const isMobile = isAndroid || isIos;
 
   return (
     <div className="min-h-screen bg-black text-white flex flex-col items-center">
+
+      {/* ── In-App Browser Banner ─────────────────────────────────────────
+           WhatsApp / Telegram / Instagram open links in their own WebView.
+           Android App Links don't fire there. We guide the user to open in
+           Chrome so the deep link can work properly.
+      ── */}
+      {isIAB && isAndroid && (
+        <div className="w-full bg-amber-400 text-slate-900 px-4 py-3">
+          <p className="font-black text-sm text-center leading-snug">
+            📲 You're viewing this in {appName}
+          </p>
+          <p className="text-xs text-center mt-0.5 text-slate-700">
+            Open in Chrome to launch the app — or download it from Play Store
+          </p>
+          <div className="flex gap-2 mt-2.5">
+            {/* Opens in Chrome → App Links fires → app opens or Play Store */}
+            <a
+              href={`intent://${REEL_URL(reelId).replace('https://', '')}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(REEL_URL(reelId))};end`}
+              className="flex-1 py-2 bg-slate-900 text-white rounded-xl text-xs font-black text-center active:scale-95 transition"
+            >
+              🌐 Open in Chrome
+            </a>
+            {/* Direct Play Store — skips Chrome entirely */}
+            <a
+              href={PLAY_STORE}
+              className="flex-1 py-2 bg-white text-slate-900 rounded-xl text-xs font-black text-center active:scale-95 transition"
+            >
+              ⬇️ Download App
+            </a>
+          </div>
+          <button
+            onClick={handleCopyLink}
+            className="w-full mt-2 py-1.5 text-slate-700 text-[11px] font-semibold"
+          >
+            {copied ? '✓ Link copied! Paste in Chrome address bar' : '📋 Copy link to open in Chrome'}
+          </button>
+        </div>
+      )}
 
       {/* ── Top bar ── */}
       <header className="w-full max-w-sm px-4 py-4 flex items-center gap-2.5">
