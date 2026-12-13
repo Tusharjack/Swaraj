@@ -179,6 +179,55 @@ const formatPrice = (v: number): string => {
 
 const formatAreaValue = (v: number): string => (v <= 0 ? '0' : v.toLocaleString('en-IN'));
 
+// Compact labels for the budget quick picks — the full band labels are too
+// long to sit under the slider.
+const BUDGET_SHORT: Record<string, string> = {
+  u25: 'Up to ₹25 L',
+  '25-50': '₹25–50 L',
+  '50-75': '₹50–75 L',
+  '75-100': '₹75 L–1 Cr',
+  '100-150': '₹1–1.5 Cr',
+  '150-200': '₹1.5–2 Cr',
+  '200plus': '₹2 Cr+',
+};
+
+// Short labels used by the "Applied" summary row
+const BHK_SHORT: Record<string, string> = {
+  '1rk': '1 RK / Studio',
+  '1': '1 BHK',
+  '2': '2 BHK',
+  '2.5': '2.5 BHK',
+  '3': '3 BHK',
+  '3.5': '3.5 BHK',
+  '4': '4 BHK',
+  '4plus': '4+ BHK',
+};
+
+const FURNISHING_SHORT: Record<string, string> = {
+  unfurnished: 'Unfurnished',
+  semi_furnished: 'Semi-Furnished',
+  fully_furnished: 'Fully Furnished',
+};
+
+const PROPERTY_TYPE_LABEL: Record<string, string> = {
+  flat: 'Flat',
+  apartment: 'Apartment',
+  villa: 'Luxury Villa',
+  penthouse: 'Penthouse',
+  plot: 'Plot / Land',
+  commercial: 'Commercial Space',
+  land: 'Land',
+  farmhouse: 'Farmhouse',
+};
+
+const CITY_LABEL: Record<string, string> = {
+  Mumbai: 'Mumbai',
+  Pune: 'Pune',
+  Goa: 'Goa',
+  Bengaluru: 'Bengaluru',
+  Delhi: 'Delhi NCR',
+};
+
 // ── Dual-thumb range slider (two overlapping range inputs) ───────────────────
 const RangeSlider: React.FC<{
   min: number;
@@ -277,6 +326,18 @@ export const PropertySearchFilter: React.FC<PropertySearchFilterProps> = ({
     onFilterChange(next);
   };
 
+  // Quick pick → snaps the slider to that band. Tapping it again clears it,
+  // so the chips and the slider always share ONE budget value.
+  const applyBudgetBand = (key: string, bandMin: number, bandMax: number) => {
+    const isActive = filters.budget === key;
+    onFilterChange({
+      ...filters,
+      budget: isActive ? 'any' : key,
+      minPrice: isActive || bandMin <= PRICE_MIN ? null : bandMin,
+      maxPrice: isActive || bandMax >= PRICE_MAX ? null : bandMax,
+    });
+  };
+
   // Advanced filters only (everything inside the More Filters sheet)
   const advancedCount = useMemo(() =>
     filters.constructionStatus.length +
@@ -292,13 +353,15 @@ export const PropertySearchFilter: React.FC<PropertySearchFilterProps> = ({
     if (!currentUser) { onOpenAuth?.(); return; }
     try {
       const band = BUDGET_OPTIONS.find((b) => b.key === filters.budget);
+      const bandActive = !!band && filters.budget !== 'any';
       await api.saveSavedPreferences(currentUser.id, {
         city: filters.city !== 'all' ? filters.city : null,
         property_type: filters.propertyType !== 'all' ? filters.propertyType : null,
         listing_type: filters.listingType !== 'all' ? filters.listingType : null,
         bedrooms: filters.bhk.length > 0 ? bhkKeyToBedrooms(filters.bhk[0]) : null,
-        min_price: band && filters.budget !== 'any' ? band.min : null,
-        max_price: band && filters.budget !== 'any' ? band.max : null,
+        // Prefer the exact slider range, fall back to the quick-pick band
+        min_price: filters.minPrice ?? (bandActive ? band!.min : null),
+        max_price: filters.maxPrice ?? (bandActive ? band!.max : null),
         notify_matches: true,
       });
       setSavedSearch(true);
@@ -320,10 +383,51 @@ export const PropertySearchFilter: React.FC<PropertySearchFilterProps> = ({
     possession: 'any',
   });
 
+  // Removable summary of everything that is currently applied, so a filter can
+  // be undone with one tap instead of scrolling back through the whole panel.
+  const appliedChips: { key: string; label: string; clear: () => void }[] = [];
+  const pushChip = (key: string, label: string, clear: () => void) =>
+    appliedChips.push({ key, label, clear });
+
+  if (filters.searchQuery.trim()) {
+    pushChip('q', `“${filters.searchQuery.trim()}”`, () => set('searchQuery', ''));
+  }
+  if (filters.city !== 'all') {
+    pushChip('city', CITY_LABEL[filters.city] ?? filters.city, () => set('city', 'all'));
+  }
+  if (filters.propertyType !== 'all') {
+    pushChip('type', PROPERTY_TYPE_LABEL[filters.propertyType] ?? filters.propertyType,
+      () => handlePropertyTypeChange('all'));
+  }
+  if (filters.listingType !== 'all') {
+    pushChip('listing', filters.listingType === 'sell' ? 'Buy' : 'Rent', () => set('listingType', 'all'));
+  }
+  filters.bhk.forEach((key) =>
+    pushChip(`bhk-${key}`, BHK_SHORT[key] ?? key, () => set('bhk', filters.bhk.filter((v) => v !== key))));
+  if (filters.minPrice !== null || filters.maxPrice !== null) {
+    pushChip('budget',
+      `${filters.minPrice === null ? '₹0' : formatPrice(filters.minPrice)} – ${filters.maxPrice === null ? 'Any' : formatPrice(filters.maxPrice)}`,
+      () => onFilterChange({ ...filters, budget: 'any', minPrice: null, maxPrice: null }));
+  } else if (filters.budget !== 'any') {
+    pushChip('budget', BUDGET_SHORT[filters.budget] ?? filters.budget,
+      () => onFilterChange({ ...filters, budget: 'any' }));
+  }
+  filters.furnishing.forEach((key) =>
+    pushChip(`furnishing-${key}`, FURNISHING_SHORT[key] ?? key,
+      () => set('furnishing', filters.furnishing.filter((v) => v !== key))));
+  if (filters.minArea !== null || filters.maxArea !== null) {
+    pushChip('area',
+      `Area ${filters.minArea === null ? '0' : formatAreaValue(filters.minArea)} – ${filters.maxArea === null ? 'Any' : formatAreaValue(filters.maxArea)} sq.ft`,
+      () => onFilterChange({ ...filters, minArea: null, maxArea: null }));
+  }
+  if (advancedCount > 0) {
+    pushChip('more', `More filters · ${advancedCount}`, clearAdvanced);
+  }
+
   return (
     <div className="bg-white rounded-2xl p-4 md:p-6 border border-slate-200 shadow-sm space-y-5">
       {/* ── Location / City (with search box) ── */}
-      <div className="flex flex-col md:flex-row gap-3" id="property-search-bar">
+      <div className="flex flex-col md:flex-row gap-3 scroll-mt-24" id="property-search-bar">
         <div className="relative flex-1">
           <Search className="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
@@ -377,7 +481,8 @@ export const PropertySearchFilter: React.FC<PropertySearchFilterProps> = ({
         <div className="space-y-2">
           <div className="flex items-center gap-1.5">
             <Home className="w-3.5 h-3.5 text-indigo-500" />
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Configuration (BHK)</span>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">BHK</span>
+            <span className="text-[10px] font-medium text-slate-400 normal-case tracking-normal">· select multiple</span>
           </div>
           <div className="flex flex-wrap gap-2">
             {BHK_OPTIONS.map((opt) => (
@@ -393,44 +498,46 @@ export const PropertySearchFilter: React.FC<PropertySearchFilterProps> = ({
         </div>
       )}
 
-      {/* Budget — preset chips + custom min–max range */}
+      {/* Budget — ONE control: the slider holds the value, the chips below are
+          just quick picks that move that same slider. */}
       <div className="space-y-2">
         <div className="flex items-center gap-1.5">
           <IndianRupee className="w-3.5 h-3.5 text-indigo-500" />
-          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Budget / Price Range</span>
+          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Budget</span>
         </div>
-        <div className="flex flex-wrap gap-2">
+
+        <RangeSlider
+          min={PRICE_MIN}
+          max={PRICE_MAX}
+          step={PRICE_STEP}
+          lo={budgetLo}
+          hi={budgetHi}
+          format={formatPrice}
+          onChange={(lo, hi) => onFilterChange({
+            ...filters,
+            budget: 'any',
+            minPrice: lo > PRICE_MIN ? lo : null,
+            maxPrice: hi < PRICE_MAX ? hi : null,
+          })}
+        />
+
+        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Quick picks</span>
           {BUDGET_OPTIONS.map((opt) => (
-            <Chip
+            <button
               key={opt.key}
-              active={filters.budget === opt.key}
-              onClick={() => onFilterChange({
-                ...filters,
-                budget: filters.budget === opt.key ? 'any' : opt.key,
-                minPrice: null,
-                maxPrice: null,
-              })}
+              type="button"
+              aria-pressed={filters.budget === opt.key}
+              onClick={() => applyBudgetBand(opt.key, opt.min, opt.max)}
+              className={`px-2 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer active:scale-95 ${
+                filters.budget === opt.key
+                  ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
+                  : 'bg-white border-slate-200 text-slate-500 hover:border-indigo-300 hover:text-indigo-600'
+              }`}
             >
-              {opt.label}
-            </Chip>
+              {BUDGET_SHORT[opt.key] ?? opt.label}
+            </button>
           ))}
-        </div>
-        <div className="pt-3 mt-1 border-t border-dashed border-slate-200">
-          <RangeSlider
-            min={PRICE_MIN}
-            max={PRICE_MAX}
-            step={PRICE_STEP}
-            lo={budgetLo}
-            hi={budgetHi}
-            format={formatPrice}
-            onChange={(lo, hi) => onFilterChange({
-              ...filters,
-              budget: 'any',
-              minPrice: lo > PRICE_MIN ? lo : null,
-              maxPrice: hi < PRICE_MAX ? hi : null,
-            })}
-          />
-          <p className="text-[10px] text-slate-400 mt-1.5 text-center">Slide to set your own min–max budget</p>
         </div>
       </div>
 
@@ -455,11 +562,12 @@ export const PropertySearchFilter: React.FC<PropertySearchFilterProps> = ({
         </div>
       )}
 
-      {/* Area / size — custom min–max range */}
+      {/* Area / size — same slider pattern as Budget */}
       <div className="space-y-2">
         <div className="flex items-center gap-1.5">
           <Ruler className="w-3.5 h-3.5 text-indigo-500" />
-          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Area / Size (sq.ft)</span>
+          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Area</span>
+          <span className="text-[10px] font-medium text-slate-400">· in sq.ft</span>
         </div>
         <RangeSlider
           min={AREA_MIN}
@@ -475,6 +583,31 @@ export const PropertySearchFilter: React.FC<PropertySearchFilterProps> = ({
           })}
         />
       </div>
+
+      {/* Applied filters — one tap to remove, no scrolling back needed */}
+      {appliedChips.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 pt-3 border-t border-slate-100">
+          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Applied</span>
+          {appliedChips.map((chip) => (
+            <button
+              key={chip.key}
+              type="button"
+              onClick={chip.clear}
+              className="inline-flex items-center gap-1 pl-2.5 pr-2 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 transition cursor-pointer active:scale-95"
+            >
+              {chip.label}
+              <X className="w-3 h-3" />
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={handleReset}
+            className="text-[10px] font-bold text-slate-400 hover:text-rose-500 ml-0.5 cursor-pointer"
+          >
+            Clear all
+          </button>
+        </div>
+      )}
 
       {/* Bottom control row */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
