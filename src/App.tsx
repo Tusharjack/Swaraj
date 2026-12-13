@@ -4,9 +4,9 @@ import { PrivacyPolicyPage } from './components/PrivacyPolicyPage';
 import { ReelLandingPage } from './components/ReelLandingPage';
 import { Navbar } from './components/Navbar';
 import { BottomNav } from './components/BottomNav';
-import { HomeHub } from './components/HomeHub';
 import { AppUpdateNotice } from './components/AppUpdateNotice';
 import { PropertyCard } from './components/PropertyCard';
+import { AdBanner } from './components/AdBanner';
 import { PropertySearchFilter } from './components/PropertySearchFilter';
 import { DEFAULT_FILTERS } from './components/PropertySearchFilter';
 import type { FilterState } from './components/PropertySearchFilter';
@@ -30,7 +30,7 @@ import { TokenPage } from './components/TokenPage';
 import type { Profile, Property, Reel, Enquiry } from './types/database';
 import { api, idsEqual } from './services/api';
 import type { AppTab } from './components/Navbar';
-import { Building2, Heart, Film } from 'lucide-react';
+import { Building2, Heart, Film, Plus } from 'lucide-react';
 
 export function App() {
   // ── Public route: /delete-account ──────────────────────────────────────────
@@ -80,6 +80,8 @@ export function App() {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isSupabaseConfigOpen, setIsSupabaseConfigOpen] = useState(false);
   const [isCreatePropertyOpen, setIsCreatePropertyOpen] = useState(false);
+  // Set when a signed-out user taps "Post" — reopens the form after they sign in.
+  const [postAfterAuth, setPostAfterAuth] = useState(false);
   const [editingProperty, setEditingProperty] = useState<Property | null>(null);
   const [isCreateReelOpen, setIsCreateReelOpen] = useState(false);
   const [mfaRequired, setMfaRequired] = useState(false);
@@ -384,20 +386,14 @@ export function App() {
     loadData();
   };
 
+  // "Post" button → opens the existing Post Property flow (auth-gated).
+  // Stays on the current screen so the search results are never lost.
   const handlePostPropertyAction = () => {
     if (!currentUser) {
+      setPostAfterAuth(true);
       setIsAuthOpen(true);
     } else {
-      setCurrentTab('professional');
       setIsCreatePropertyOpen(true);
-    }
-  };
-
-  const handleUploadReelAction = () => {
-    if (!currentUser) {
-      setIsAuthOpen(true);
-    } else {
-      setIsCreateReelOpen(true);
     }
   };
 
@@ -438,18 +434,27 @@ export function App() {
       {/* Main Container */}
       {currentTab === 'home' ? (
         <main className="flex-1 w-full bg-slate-50">
-          {/* Quick entries — Search Property / Post Property / My Requirement */}
-          <HomeHub
-            currentUser={currentUser}
-            onNavigate={handleTabNavigate}
-            onPostProperty={handlePostPropertyAction}
-            onUploadReel={handleUploadReelAction}
-            onOpenAuth={() => setIsAuthOpen(true)}
-          />
+          {/* Search-only home. "Post" opens the existing Post Property flow. */}
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-3 flex items-start justify-between gap-3">
+            <div>
+              <h1 className="text-lg sm:text-2xl font-black text-slate-900 leading-tight">
+                Find Your Dream Property
+              </h1>
+              <p className="text-[11px] sm:text-xs text-slate-500">
+                Search verified listings across India — tap Post to list your own.
+              </p>
+            </div>
+            <button
+              onClick={handlePostPropertyAction}
+              className="flex items-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white text-xs font-black rounded-xl shadow-md shadow-indigo-200 transition cursor-pointer active:scale-95 shrink-0"
+            >
+              <Plus className="w-4 h-4" /> Post
+            </button>
+          </div>
 
-          {/* Property search lives on this same Home screen — one tab only,
-              no duplicate Home / Search entries in the navigation. */}
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-10 space-y-6">
+            <AdBanner />
+
             <PropertySearchFilter
               filters={filters}
               onFilterChange={setFilters}
@@ -458,45 +463,47 @@ export function App() {
               onOpenAuth={() => setIsAuthOpen(true)}
             />
 
-            {isLoading ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {[1,2,3,4,5,6].map(i => (
-                  <div key={i} className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden animate-pulse">
-                    <div className="h-52 bg-slate-200" />
-                    <div className="p-4 space-y-3">
-                      <div className="h-4 bg-slate-200 rounded-full w-3/4" />
-                      <div className="h-3 bg-slate-100 rounded-full w-1/2" />
-                      <div className="h-3 bg-slate-100 rounded-full w-2/3" />
+            <div id="property-results" className="scroll-mt-24 space-y-6">
+              {isLoading ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {[1,2,3,4,5,6].map(i => (
+                    <div key={i} className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden animate-pulse">
+                      <div className="h-52 bg-slate-200" />
+                      <div className="p-4 space-y-3">
+                        <div className="h-4 bg-slate-200 rounded-full w-3/4" />
+                        <div className="h-3 bg-slate-100 rounded-full w-1/2" />
+                        <div className="h-3 bg-slate-100 rounded-full w-2/3" />
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            ) : properties.length === 0 ? (
-              <div className="bg-white rounded-3xl p-12 text-center border border-slate-200 shadow-sm space-y-3">
-                <Building2 className="w-12 h-12 text-slate-300 mx-auto" />
-                <h3 className="font-bold text-lg text-slate-900">No properties available</h3>
-                <p className="text-xs text-slate-500">Sign in to list new properties or connect to Supabase.</p>
-                <button
-                  onClick={() => setIsAuthOpen(true)}
-                  className="px-5 py-2.5 bg-indigo-600 text-white font-bold text-xs rounded-xl shadow-md shadow-indigo-200"
-                >
-                  Sign In / Create Account
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {properties.map((property) => (
-                  <PropertyCard
-                    key={property.id}
-                    property={property}
-                    isSaved={savedPropertyIds.includes(property.id)}
-                    onToggleSave={handleToggleSaveProperty}
-                    onClick={handleSelectProperty}
-                    onOpenDirectChat={handleOpenDirectChat}
-                  />
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              ) : properties.length === 0 ? (
+                <div className="bg-white rounded-3xl p-12 text-center border border-slate-200 shadow-sm space-y-3">
+                  <Building2 className="w-12 h-12 text-slate-300 mx-auto" />
+                  <h3 className="font-bold text-lg text-slate-900">No properties found</h3>
+                  <p className="text-xs text-slate-500">Try clearing a filter, or be the first to post a property here.</p>
+                  <button
+                    onClick={handlePostPropertyAction}
+                    className="px-5 py-2.5 bg-indigo-600 text-white font-bold text-xs rounded-xl shadow-md shadow-indigo-200"
+                  >
+                    Post a Property
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {properties.map((property) => (
+                    <PropertyCard
+                      key={property.id}
+                      property={property}
+                      isSaved={savedPropertyIds.includes(property.id)}
+                      onToggleSave={handleToggleSaveProperty}
+                      onClick={handleSelectProperty}
+                      onOpenDirectChat={handleOpenDirectChat}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </main>
       ) : currentTab === 'reels' ? (
@@ -822,10 +829,15 @@ export function App() {
 
       <AuthModal
         isOpen={isAuthOpen}
-        onClose={() => setIsAuthOpen(false)}
+        onClose={() => { setIsAuthOpen(false); setPostAfterAuth(false); }}
         onAuthSuccess={(user) => {
           setCurrentUser(user);
           loadData();
+          // User tapped "Post" before signing in — continue into the form.
+          if (postAfterAuth) {
+            setPostAfterAuth(false);
+            setIsCreatePropertyOpen(true);
+          }
         }}
         profilesList={allProfiles}
       />

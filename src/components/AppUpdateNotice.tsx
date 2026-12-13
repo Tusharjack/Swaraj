@@ -6,7 +6,7 @@ import { api } from '../services/api';
  * Installed app version.
  * Keep this in sync with android/app/build.gradle → versionName.
  */
-export const APP_VERSION = '2.10';
+export const APP_VERSION = '2.11';
 
 const STORE_URL = 'https://play.google.com/store/apps/details?id=com.swaraj.realestate';
 

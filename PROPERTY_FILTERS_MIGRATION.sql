@@ -51,6 +51,12 @@ CREATE INDEX IF NOT EXISTS properties_amenities_gin_idx     ON public.properties
 CREATE INDEX IF NOT EXISTS properties_parking_gin_idx       ON public.properties USING GIN (parking);
 CREATE INDEX IF NOT EXISTS properties_building_type_gin_idx ON public.properties USING GIN (building_type);
 
+-- ---------------------------------------------------------------------------
+-- 3. Refresh the PostgREST schema cache so the new columns are picked up
+--    immediately (otherwise the app still reports "column ... does not exist").
+-- ---------------------------------------------------------------------------
+NOTIFY pgrst, 'reload schema';
+
 -- ===========================================================================
 -- Done. Existing rows keep their defaults; new listings capture these fields
 -- from the "List / Edit Property" form.

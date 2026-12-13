@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Search, MapPin, RotateCcw, BellPlus, Check, SlidersHorizontal, X,
+  Search, MapPin, RotateCcw, BellPlus, Check, SlidersHorizontal, X, ChevronDown,
   Home, Building2, IndianRupee, Sofa, Car, Building, Sparkles, Layers, Compass, CalendarClock, Ruler,
 } from 'lucide-react';
 import type { PropertyType, ListingType, Profile } from '../types/database';
@@ -98,6 +98,26 @@ const Chip: React.FC<{
     >
       {active && <Check className="w-3 h-3" strokeWidth={3} />}
     </span>
+    {children}
+  </button>
+);
+
+// ── Plain pill used across the main search panel (no checkmark) ──────────────
+const Pill: React.FC<{
+  active: boolean;
+  children: React.ReactNode;
+  onClick: () => void;
+}> = ({ active, children, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-pressed={active}
+    className={`px-3.5 py-2 rounded-full text-xs font-semibold border whitespace-nowrap transition cursor-pointer active:scale-95 ${
+      active
+        ? 'bg-indigo-50 border-indigo-400 text-indigo-700 ring-1 ring-indigo-200'
+        : 'bg-white border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-600'
+    }`}
+  >
     {children}
   </button>
 );
@@ -228,6 +248,73 @@ const CITY_LABEL: Record<string, string> = {
   Delhi: 'Delhi NCR',
 };
 
+const CONSTRUCTION_LABEL: Record<string, string> = {
+  new_booking: 'Under Construction',
+  ready_to_move: 'Ready to Move',
+  resale: 'Resale',
+};
+
+// Quick category tabs at the top of the search panel. "Buy"/"Rent" drive the
+// listing type; "Plot / Land"/"Commercial" drive the property type — all four
+// share the same filter state as the Property Type pills, so nothing is
+// filtered twice.
+const CATEGORY_TABS: { key: string; label: string; kind: 'listing' | 'type'; value: string }[] = [
+  { key: 'buy', label: 'Buy', kind: 'listing', value: 'sell' },
+  { key: 'rent', label: 'Rent', kind: 'listing', value: 'rent' },
+  { key: 'plot', label: 'Plot / Land', kind: 'type', value: 'plot' },
+  { key: 'commercial', label: 'Commercial', kind: 'type', value: 'commercial' },
+];
+
+// Values must match the DB property_type union — "Flat / Apartment" covers
+// both 'flat' and 'apartment' (see propertyService.ts).
+const PROPERTY_TYPE_CHIPS: { value: PropertyType | 'all'; label: string }[] = [
+  { value: 'all', label: 'All Types' },
+  { value: 'apartment', label: 'Flat / Apartment' },
+  { value: 'villa', label: 'House / Villa' },
+  { value: 'plot', label: 'Plot / Land' },
+  { value: 'penthouse', label: 'Penthouse' },
+  { value: 'commercial', label: 'Commercial' },
+];
+
+const CITY_OPTIONS: { value: string; label: string }[] = [
+  { value: 'Mumbai', label: 'Mumbai' },
+  { value: 'Pune', label: 'Pune' },
+  { value: 'Goa', label: 'Goa' },
+  { value: 'Bengaluru', label: 'Bengaluru' },
+  { value: 'Delhi', label: 'Delhi NCR' },
+];
+
+// Plain <select> option lists for the two dropdowns on the main panel
+const FURNISHING_SELECT_OPTIONS = FURNISHING_OPTIONS.map((o) => ({ value: o.value as string, label: o.label }));
+const CONSTRUCTION_SELECT_OPTIONS = CONSTRUCTION_OPTIONS.map((o) => ({ value: o.value as string, label: o.label }));
+
+// ── Floating-label dropdown used for Furnishing / Construction status ────────
+const SelectField: React.FC<{
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  placeholder: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}> = ({ icon: Icon, label, placeholder, value, options, onChange }) => (
+  <div className="relative border border-slate-200 rounded-xl bg-slate-50 px-3.5 pt-5 pb-2.5 focus-within:ring-2 focus-within:ring-indigo-500 focus-within:bg-white transition">
+    <span className="absolute top-1.5 left-3.5 flex items-center gap-1 text-[10px] font-bold text-indigo-600 uppercase tracking-wider">
+      <Icon className="w-3 h-3" /> {label}
+    </span>
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className="w-full bg-transparent text-sm font-semibold text-slate-800 focus:outline-none appearance-none cursor-pointer pr-6"
+    >
+      <option value="">{placeholder}</option>
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>{o.label}</option>
+      ))}
+    </select>
+    <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3.5 bottom-3.5 pointer-events-none" />
+  </div>
+);
+
 // ── Dual-thumb range slider (two overlapping range inputs) ───────────────────
 const RangeSlider: React.FC<{
   min: number;
@@ -340,14 +427,17 @@ export const PropertySearchFilter: React.FC<PropertySearchFilterProps> = ({
 
   // Advanced filters only (everything inside the More Filters sheet)
   const advancedCount = useMemo(() =>
-    filters.constructionStatus.length +
     filters.parking.length +
     filters.buildingType.length +
     filters.amenities.length +
     filters.floor.length +
     filters.facing.length +
-    (filters.possession !== 'any' ? 1 : 0),
+    (filters.possession !== 'any' ? 1 : 0) +
+    (filters.city !== 'all' ? 1 : 0),
   [filters]);
+
+  const scrollToResults = () =>
+    document.getElementById('property-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   const handleSaveSearch = async () => {
     if (!currentUser) { onOpenAuth?.(); return; }
@@ -371,10 +461,10 @@ export const PropertySearchFilter: React.FC<PropertySearchFilterProps> = ({
 
   const handleReset = () => onFilterChange({ ...DEFAULT_FILTERS });
 
-  // Clear only the filters inside the More Filters sheet (keeps Location/Type/BHK/Budget/Furnishing)
+  // Clear only the filters inside the More Filters sheet (keeps City/Type/BHK/Budget/Furnishing)
   const clearAdvanced = () => onFilterChange({
     ...filters,
-    constructionStatus: [],
+    city: 'all',
     parking: [],
     buildingType: [],
     amenities: [],
@@ -415,6 +505,9 @@ export const PropertySearchFilter: React.FC<PropertySearchFilterProps> = ({
   filters.furnishing.forEach((key) =>
     pushChip(`furnishing-${key}`, FURNISHING_SHORT[key] ?? key,
       () => set('furnishing', filters.furnishing.filter((v) => v !== key))));
+  filters.constructionStatus.forEach((key) =>
+    pushChip(`construction-${key}`, CONSTRUCTION_LABEL[key] ?? key,
+      () => set('constructionStatus', filters.constructionStatus.filter((v) => v !== key))));
   if (filters.minArea !== null || filters.maxArea !== null) {
     pushChip('area',
       `Area ${filters.minArea === null ? '0' : formatAreaValue(filters.minArea)} – ${filters.maxArea === null ? 'Any' : formatAreaValue(filters.maxArea)} sq.ft`,
@@ -426,34 +519,48 @@ export const PropertySearchFilter: React.FC<PropertySearchFilterProps> = ({
 
   return (
     <div className="bg-white rounded-2xl p-4 md:p-6 border border-slate-200 shadow-sm space-y-5">
-      {/* ── Location / City (with search box) ── */}
-      <div className="flex flex-col md:flex-row gap-3 scroll-mt-24" id="property-search-bar">
-        <div className="relative flex-1">
-          <Search className="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={filters.searchQuery}
-            onChange={(e) => set('searchQuery', e.target.value)}
-            placeholder="Search by location, project name, landmark... (optional)"
-            className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition"
-          />
-        </div>
+      {/* ── Quick category tabs — Buy / Rent / Plot-Land / Commercial ── */}
+      <div className="grid grid-cols-4 gap-1 p-1 bg-slate-100 rounded-2xl">
+        {CATEGORY_TABS.map((tab) => {
+          const active = tab.kind === 'listing'
+            ? (tab.value === 'sell'
+                ? filters.listingType === 'sell' || filters.listingType === 'buy'
+                : filters.listingType === tab.value)
+            : filters.propertyType === tab.value;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              aria-pressed={active}
+              onClick={() => {
+                if (tab.kind === 'listing') {
+                  set('listingType', active ? 'all' : (tab.value as ListingType));
+                } else {
+                  handlePropertyTypeChange(active ? 'all' : (tab.value as PropertyType));
+                }
+              }}
+              className={`py-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition cursor-pointer active:scale-[0.97] ${
+                active
+                  ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-200'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
 
-        <div className="relative md:w-48">
-          <MapPin className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-indigo-600 pointer-events-none" />
-          <select
-            value={filters.city}
-            onChange={(e) => set('city', e.target.value)}
-            className="w-full pl-9 pr-8 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 appearance-none cursor-pointer"
-          >
-            <option value="all">All Cities</option>
-            <option value="Mumbai">Mumbai</option>
-            <option value="Pune">Pune</option>
-            <option value="Goa">Goa</option>
-            <option value="Bengaluru">Bengaluru</option>
-            <option value="Delhi">Delhi NCR</option>
-          </select>
-        </div>
+      {/* ── Location search ── */}
+      <div className="relative">
+        <Search className="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+        <input
+          type="text"
+          value={filters.searchQuery}
+          onChange={(e) => set('searchQuery', e.target.value)}
+          placeholder="Search by City, Location, or Project Name..."
+          className="w-full pl-11 pr-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition"
+        />
       </div>
 
       {/* Property Type */}
@@ -462,18 +569,17 @@ export const PropertySearchFilter: React.FC<PropertySearchFilterProps> = ({
           <Building2 className="w-3.5 h-3.5 text-indigo-500" />
           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Property Type</span>
         </div>
-        <select
-          value={filters.propertyType}
-          onChange={(e) => handlePropertyTypeChange(e.target.value as PropertyType | 'all')}
-          className="w-full md:w-64 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
-        >
-          <option value="all">All Property Types</option>
-          <option value="apartment">Apartment</option>
-          <option value="villa">Luxury Villa</option>
-          <option value="penthouse">Penthouse</option>
-          <option value="plot">Plot / Land</option>
-          <option value="commercial">Commercial Space</option>
-        </select>
+        <div className="flex flex-wrap gap-2">
+          {PROPERTY_TYPE_CHIPS.map((opt) => (
+            <Pill
+              key={opt.value}
+              active={filters.propertyType === opt.value}
+              onClick={() => handlePropertyTypeChange(opt.value)}
+            >
+              {opt.label}
+            </Pill>
+          ))}
+        </div>
       </div>
 
       {/* BHK chips — multi-select (hidden for Plot / Commercial) */}
@@ -481,29 +587,29 @@ export const PropertySearchFilter: React.FC<PropertySearchFilterProps> = ({
         <div className="space-y-2">
           <div className="flex items-center gap-1.5">
             <Home className="w-3.5 h-3.5 text-indigo-500" />
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">BHK</span>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">BHK / Configuration</span>
             <span className="text-[10px] font-medium text-slate-400 normal-case tracking-normal">· select multiple</span>
           </div>
           <div className="flex flex-wrap gap-2">
             {BHK_OPTIONS.map((opt) => (
-              <Chip
+              <Pill
                 key={opt.value}
                 active={filters.bhk.includes(opt.value)}
                 onClick={() => toggleIn('bhk', opt.value)}
               >
                 {opt.label}
-              </Chip>
+              </Pill>
             ))}
           </div>
         </div>
       )}
 
-      {/* Budget — ONE control: the slider holds the value, the chips below are
+      {/* Budget — ONE control: the slider holds the value, the pills below are
           just quick picks that move that same slider. */}
       <div className="space-y-2">
         <div className="flex items-center gap-1.5">
           <IndianRupee className="w-3.5 h-3.5 text-indigo-500" />
-          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Budget</span>
+          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Budget Range</span>
         </div>
 
         <RangeSlider
@@ -521,66 +627,39 @@ export const PropertySearchFilter: React.FC<PropertySearchFilterProps> = ({
           })}
         />
 
-        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Quick picks</span>
+        <div className="flex flex-wrap gap-2 pt-0.5">
           {BUDGET_OPTIONS.map((opt) => (
-            <button
+            <Pill
               key={opt.key}
-              type="button"
-              aria-pressed={filters.budget === opt.key}
+              active={filters.budget === opt.key}
               onClick={() => applyBudgetBand(opt.key, opt.min, opt.max)}
-              className={`px-2 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer active:scale-95 ${
-                filters.budget === opt.key
-                  ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
-                  : 'bg-white border-slate-200 text-slate-500 hover:border-indigo-300 hover:text-indigo-600'
-              }`}
             >
               {BUDGET_SHORT[opt.key] ?? opt.label}
-            </button>
+            </Pill>
           ))}
         </div>
       </div>
 
-      {/* Furnishing chips — multi-select (hidden for Plot / Land) */}
-      {showFurnishing && (
-        <div className="space-y-2">
-          <div className="flex items-center gap-1.5">
-            <Sofa className="w-3.5 h-3.5 text-indigo-500" />
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Furnishing</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {FURNISHING_OPTIONS.map((opt) => (
-              <Chip
-                key={opt.value}
-                active={filters.furnishing.includes(opt.value)}
-                onClick={() => toggleIn('furnishing', opt.value)}
-              >
-                {opt.label}
-              </Chip>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Area / size — same slider pattern as Budget */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-1.5">
-          <Ruler className="w-3.5 h-3.5 text-indigo-500" />
-          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Area</span>
-          <span className="text-[10px] font-medium text-slate-400">· in sq.ft</span>
-        </div>
-        <RangeSlider
-          min={AREA_MIN}
-          max={AREA_MAX}
-          step={AREA_STEP}
-          lo={areaLo}
-          hi={areaHi}
-          format={formatAreaValue}
-          onChange={(lo, hi) => onFilterChange({
-            ...filters,
-            minArea: lo > AREA_MIN ? lo : null,
-            maxArea: hi < AREA_MAX ? hi : null,
-          })}
+      {/* Furnishing / Construction status — plain dropdowns.
+          Furnishing is hidden for Plot / Land (a plot has no furnishing). */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {showFurnishing && (
+          <SelectField
+            icon={Sofa}
+            label="Furnishing Status"
+            placeholder="Unfurnished / Semi / Fully"
+            value={filters.furnishing[0] ?? ''}
+            options={FURNISHING_SELECT_OPTIONS}
+            onChange={(v) => set('furnishing', v ? [v] : [])}
+          />
+        )}
+        <SelectField
+          icon={Building}
+          label="Construction Status"
+          placeholder="Ready to Move / Under Construction"
+          value={filters.constructionStatus[0] ?? ''}
+          options={CONSTRUCTION_SELECT_OPTIONS}
+          onChange={(v) => set('constructionStatus', v ? [v] : [])}
         />
       </div>
 
@@ -609,30 +688,22 @@ export const PropertySearchFilter: React.FC<PropertySearchFilterProps> = ({
         </div>
       )}
 
-      {/* Bottom control row */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Listing Type Toggle */}
-          <div className="inline-flex p-1 bg-slate-100 rounded-xl text-xs font-semibold">
-            {(['all', 'sell', 'rent'] as const).map((type) => (
-              <button
-                key={type}
-                onClick={() => set('listingType', type)}
-                className={`px-3 py-1.5 rounded-lg capitalize transition cursor-pointer ${
-                  filters.listingType === type
-                    ? 'bg-white text-indigo-600 shadow-sm font-bold'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {type === 'sell' ? 'Buy' : type}
-              </button>
-            ))}
-          </div>
+      {/* Primary CTA — filters apply live, this scrolls to the results */}
+      <button
+        type="button"
+        onClick={scrollToResults}
+        className="w-full py-3.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white rounded-2xl text-sm font-black shadow-lg shadow-indigo-200 transition cursor-pointer active:scale-[0.99]"
+      >
+        Search Properties
+      </button>
 
+      {/* Secondary row — advanced filters, results count, save & reset */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           {/* More Filters */}
           <button
             onClick={() => setIsMoreOpen(true)}
-            className="relative flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition cursor-pointer active:scale-95"
+            className="relative flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition cursor-pointer active:scale-95"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" /> More Filters
             {advancedCount > 0 && (
@@ -646,7 +717,7 @@ export const PropertySearchFilter: React.FC<PropertySearchFilterProps> = ({
         {/* Results Counter & Reset */}
         <div className="flex items-center gap-3 text-xs">
           <span className="font-semibold text-slate-500">
-            Showing <strong className="text-slate-900">{totalResults}</strong> properties
+            Showing <strong className="text-slate-900">{totalResults}</strong>
           </span>
           <button
             onClick={handleSaveSearch}
@@ -719,23 +790,51 @@ export const PropertySearchFilter: React.FC<PropertySearchFilterProps> = ({
                 </p>
               )}
 
-              {/* 2. Property Status / Transaction Type */}
+              {/* City — the search box matches text, this narrows by city */}
               <SectionCard
-                icon={Building2}
-                title="Property Status"
-                hint="New booking · Ready to move · Resale"
-                count={filters.constructionStatus.length}
+                icon={MapPin}
+                title="City"
+                hint="Narrow down to one city"
+                count={filters.city !== 'all' ? 1 : 0}
               >
-                {CONSTRUCTION_OPTIONS.map((opt) => (
+                {CITY_OPTIONS.map((c) => (
                   <Chip
-                    key={opt.value}
-                    active={filters.constructionStatus.includes(opt.value)}
-                    onClick={() => toggleIn('constructionStatus', opt.value)}
+                    key={c.value}
+                    active={filters.city === c.value}
+                    onClick={() => set('city', filters.city === c.value ? 'all' : c.value)}
                   >
-                    {opt.label}
+                    {c.label}
                   </Chip>
                 ))}
               </SectionCard>
+
+              {/* Area / Size — same dual-thumb slider as Budget */}
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+                <div className="flex items-center gap-2.5 mb-3">
+                  <div className="p-1.5 bg-white text-indigo-600 rounded-lg border border-indigo-100 shrink-0">
+                    <Ruler className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="text-sm font-bold text-slate-900 leading-tight">Area / Size</h4>
+                    <p className="text-[10px] text-slate-400 font-medium">
+                      In sq.ft — plots stored in sq.m / acres are converted automatically
+                    </p>
+                  </div>
+                </div>
+                <RangeSlider
+                  min={AREA_MIN}
+                  max={AREA_MAX}
+                  step={AREA_STEP}
+                  lo={areaLo}
+                  hi={areaHi}
+                  format={formatAreaValue}
+                  onChange={(lo, hi) => onFilterChange({
+                    ...filters,
+                    minArea: lo > AREA_MIN ? lo : null,
+                    maxArea: hi < AREA_MAX ? hi : null,
+                  })}
+                />
+              </div>
 
               {/* 5. Parking Preference — not applicable to a plot / land */}
               {!isPlot && (

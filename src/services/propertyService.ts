@@ -96,10 +96,10 @@ export const propertyService = {
       query = query.ilike('city', `%${filters.city}%`);
     }
     if (filters?.propertyType && filters.propertyType !== 'all') {
+      // "Flat / Apartment" covers both DB values; every other type maps 1:1 so
+      // the Villa and Penthouse chips return their own listings only.
       if (filters.propertyType === 'apartment' || filters.propertyType === 'flat') {
         query = query.in('property_type', ['apartment', 'flat']);
-      } else if (filters.propertyType === 'penthouse' || filters.propertyType === 'villa') {
-        query = query.in('property_type', ['penthouse', 'villa']);
       } else {
         query = query.eq('property_type', filters.propertyType);
       }
